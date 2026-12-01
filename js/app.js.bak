@@ -1,0 +1,370 @@
+/**
+ * Zahra Leather Crafts — Application Core & Bilingual Controller
+ * Alexandria, Egypt
+ */
+
+(function () {
+  'use strict';
+
+  // Check stored language or default to English
+  let initialLang = localStorage.getItem('zahra_lang');
+  if (!initialLang) {
+    initialLang = 'en';
+    localStorage.setItem('zahra_lang', 'en');
+  }
+
+  // Global App State
+  window.ZahraApp = {
+    currentLang: initialLang,
+
+    // Initialize App
+    init: function () {
+      this.applyLanguage(this.currentLang);
+      this.setupHeaderScroll();
+      this.setupMobileDrawer();
+      this.setupSearchDrawer();
+      this.setupCartDrawer();
+      this.setupCartCheckoutModal();
+      this.setupFloatingWhatsApp();
+      this.bindLangSwitchers();
+    },
+
+    // Apply Language and Direction
+    applyLanguage: function (lang) {
+      this.currentLang = lang;
+      localStorage.setItem('zahra_lang', lang);
+
+      const html = document.documentElement;
+      html.setAttribute('lang', lang);
+      html.setAttribute('dir', lang === 'ar' ? 'rtl' : 'ltr');
+
+      // Update static text across document
+      this.updateDOMTexts(lang);
+
+      // Trigger custom event so page-specific scripts (like shop or product page) can re-render
+      window.dispatchEvent(new CustomEvent('zahra:langchange', { detail: { lang: lang } }));
+    },
+
+    // Toggle Language
+    toggleLanguage: function () {
+      const nextLang = this.currentLang === 'ar' ? 'en' : 'ar';
+      this.applyLanguage(nextLang);
+    },
+
+    // Update DOM Text Nodes using data-i18n attributes
+    updateDOMTexts: function (lang) {
+      const dict = TRANSLATIONS[lang];
+      if (!dict) return;
+
+      // Update textContent
+      document.querySelectorAll('[data-i18n]').forEach(function (el) {
+        const key = el.getAttribute('data-i18n');
+        if (dict[key]) {
+          el.textContent = dict[key];
+        }
+      });
+
+      // Update Placeholders
+      document.querySelectorAll('[data-i18n-placeholder]').forEach(function (el) {
+        const key = el.getAttribute('data-i18n-placeholder');
+        if (dict[key]) {
+          el.setAttribute('placeholder', dict[key]);
+        }
+      });
+
+      // Update Language Switcher Buttons
+      document.querySelectorAll('.lang-switcher-text').forEach(function (el) {
+        el.textContent = dict.languageName;
+      });
+
+      // Update site title placeholder
+      document.title = (lang === 'ar' ? SITE_CONFIG.brandName_ar : SITE_CONFIG.brandName_en) + " — " + (lang === 'ar' ? "مصنوعات جلدية يدوية فاخرة | الإسكندرية" : "Handmade Leather Goods | Alexandria");
+    },
+
+    bindLangSwitchers: function () {
+      const self = this;
+      document.querySelectorAll('.lang-switcher-btn').forEach(function (btn) {
+        btn.addEventListener('click', function (e) {
+          e.preventDefault();
+          self.toggleLanguage();
+        });
+      });
+    },
+
+    // Sticky Header Scroll effect
+    setupHeaderScroll: function () {
+      const header = document.querySelector('.site-header');
+      if (!header) return;
+
+      window.addEventListener('scroll', function () {
+        if (window.scrollY > 30) {
+          header.classList.add('scrolled');
+        } else {
+          header.classList.remove('scrolled');
+        }
+      }, { passive: true });
+    },
+
+    // Mobile Drawer Setup
+    setupMobileDrawer: function () {
+      const toggleBtn = document.querySelector('.menu-toggle-btn');
+      const drawer = document.querySelector('.mobile-drawer');
+      const backdrop = document.querySelector('.drawer-backdrop');
+      const closeBtn = document.querySelector('.drawer-close-btn');
+
+      if (!drawer || !backdrop) return;
+
+      function openDrawer() {
+        drawer.classList.add('active');
+        backdrop.classList.add('active');
+        document.body.style.overflow = 'hidden';
+      }
+
+      function closeDrawer() {
+        drawer.classList.remove('active');
+        backdrop.classList.remove('active');
+        document.body.style.overflow = '';
+      }
+
+      if (toggleBtn) toggleBtn.addEventListener('click', openDrawer);
+      if (closeBtn) closeBtn.addEventListener('click', closeDrawer);
+      backdrop.addEventListener('click', closeDrawer);
+    },
+
+    // Search Drawer Setup
+    setupSearchDrawer: function () {
+      const searchTriggers = document.querySelectorAll('.search-trigger-btn');
+      const backdrop = document.querySelector('.search-modal-backdrop');
+      const closeBtn = document.querySelector('.search-modal-close');
+      const input = document.querySelector('.search-drawer-input');
+      const resultsContainer = document.querySelector('.search-results-list');
+
+      if (!backdrop || !input || !resultsContainer) return;
+
+      const self = this;
+
+      function openSearch() {
+        backdrop.classList.add('active');
+        document.body.style.overflow = 'hidden';
+        setTimeout(function () { input.focus(); }, 150);
+        renderSearchResults(input.value.trim());
+      }
+
+      function closeSearch() {
+        backdrop.classList.remove('active');
+        document.body.style.overflow = '';
+      }
+
+      searchTriggers.forEach(function (btn) {
+        btn.addEventListener('click', openSearch);
+      });
+
+      if (closeBtn) closeBtn.addEventListener('click', closeSearch);
+      backdrop.addEventListener('click', function (e) {
+        if (e.target === backdrop) closeSearch();
+      });
+
+      function renderSearchResults(query) {
+        const lang = self.currentLang;
+        const dict = TRANSLATIONS[lang];
+        resultsContainer.innerHTML = '';
+
+        const filtered = PRODUCTS.filter(function (p) {
+          if (!query) return true;
+          const q = query.toLowerCase();
+          const name = (lang === 'ar' ? p.name_ar : p.name_en).toLowerCase();
+          const desc = (lang === 'ar' ? p.description_ar : p.description_en).toLowerCase();
+          return name.includes(q) || desc.includes(q);
+        });
+
+        if (filtered.length === 0) {
+          resultsContainer.innerHTML = '<div style="text-align: center; padding: 30px; color: var(--text-muted);">' + dict.searchNoResults + '</div>';
+          return;
+        }
+
+        filtered.slice(0, 5).forEach(function (p) {
+          const item = document.createElement('a');
+          item.className = 'search-result-item';
+          item.href = 'product.html?id=' + p.id;
+          item.innerHTML = `
+            <img src="${p.image}" class="search-result-thumb" alt="${lang === 'ar' ? p.name_ar : p.name_en}" />
+            <div class="search-result-details">
+              <h6>${lang === 'ar' ? p.name_ar : p.name_en}</h6>
+              <span>${p.price} ${lang === 'ar' ? SITE_CONFIG.currency_ar : SITE_CONFIG.currency_en}</span>
+            </div>
+          `;
+          resultsContainer.appendChild(item);
+        });
+      }
+
+      input.addEventListener('input', function () {
+        renderSearchResults(this.value.trim());
+      });
+    },
+
+    // Floating WhatsApp Widget Sitewide
+    setupFloatingWhatsApp: function () {
+      const widget = document.querySelector('.floating-whatsapp-widget');
+      if (!widget) return;
+
+      const self = this;
+      function updateLink() {
+        const dict = TRANSLATIONS[self.currentLang];
+        const msg = encodeURIComponent(dict.waGeneralInquiryMsg);
+        widget.href = `https://wa.me/${SITE_CONFIG.whatsappDigits}?text=${msg}`;
+        widget.target = '_blank';
+        widget.rel = 'noopener noreferrer';
+      }
+
+      updateLink();
+      window.addEventListener('zahra:langchange', updateLink);
+    },
+
+    // WhatsApp Order Modal (Core Order Flow)
+    setupOrderModal: function () {
+      const modalBackdrop = document.querySelector('.modal-backdrop');
+      const closeBtn = document.querySelector('.order-modal-close');
+      const form = document.getElementById('whatsappOrderForm');
+
+      if (!modalBackdrop || !form) return;
+
+      const self = this;
+
+      function closeModal() {
+        modalBackdrop.classList.remove('active');
+        document.body.style.overflow = '';
+      }
+
+      if (closeBtn) closeBtn.addEventListener('click', closeModal);
+      modalBackdrop.addEventListener('click', function (e) {
+        if (e.target === modalBackdrop) closeModal();
+      });
+
+      // Submit Form -> Open WhatsApp with pre-filled details
+      form.addEventListener('submit', function (e) {
+        e.preventDefault();
+
+        const nameInput = document.getElementById('orderFullName');
+        const phoneInput = document.getElementById('orderPhone');
+        const addressInput = document.getElementById('orderAddress');
+        const customNotesInput = document.getElementById('orderCustomNotes');
+
+        const customerName = nameInput ? nameInput.value.trim() : '';
+        const customerPhone = phoneInput ? phoneInput.value.trim() : '';
+        const customerAddress = addressInput ? addressInput.value.trim() : '';
+        const customNotes = customNotesInput ? customNotesInput.value.trim() : '';
+
+        const dict = TRANSLATIONS[self.currentLang];
+
+        if (!customerName || !customerPhone || !customerAddress) {
+          alert(dict.validationAlert);
+          return;
+        }
+
+        const product = self.activeOrderProduct || {
+          name: self.currentLang === 'ar' ? 'طلب مخصص من زهرة' : 'Bespoke Custom Order',
+          price: 0,
+          qty: 1
+        };
+
+        const messageText = dict.waProductOrderMsg({
+          name: product.name,
+          qty: product.qty || 1,
+          price: product.price ? product.price * (product.qty || 1) : 'حسب المواصفات / Custom',
+          customerName: customerName,
+          customerPhone: customerPhone,
+          customerAddress: customerAddress,
+          customNotes: customNotes
+        });
+
+        const waUrl = `https://wa.me/${SITE_CONFIG.whatsappDigits}?text=${encodeURIComponent(messageText)}`;
+
+        // Open WhatsApp in new tab
+        window.open(waUrl, '_blank');
+        closeModal();
+      });
+    },
+
+    // Trigger Order Modal for a Product
+    openOrderModal: function (product, qty) {
+      this.activeOrderProduct = {
+        id: product.id,
+        name: this.currentLang === 'ar' ? product.name_ar : product.name_en,
+        price: product.price,
+        qty: qty || 1,
+        image: product.image
+      };
+
+      const thumb = document.getElementById('modalProductThumb');
+      const title = document.getElementById('modalProductName');
+      const price = document.getElementById('modalProductPrice');
+      const qtyBadge = document.getElementById('modalProductQty');
+
+      if (thumb) thumb.src = product.image;
+      if (title) title.textContent = this.activeOrderProduct.name;
+      if (price) price.textContent = `${product.price * (qty || 1)} ${this.currentLang === 'ar' ? SITE_CONFIG.currency_ar : SITE_CONFIG.currency_en}`;
+      if (qtyBadge) qtyBadge.textContent = `${this.currentLang === 'ar' ? 'الكمية:' : 'Qty:'} ${qty || 1}`;
+
+      const modalBackdrop = document.querySelector('.modal-backdrop');
+      if (modalBackdrop) {
+        modalBackdrop.classList.add('active');
+        document.body.style.overflow = 'hidden';
+      }
+    },
+
+    // Helper: Create HTML for a Product Card
+    createProductCardHTML: function (p, lang) {
+      const isAr = lang === 'ar';
+      const name = isAr ? p.name_ar : p.name_en;
+      const tag = isAr ? p.tag_ar : p.tag_en;
+      const currency = isAr ? SITE_CONFIG.currency_ar : SITE_CONFIG.currency_en;
+      const dict = TRANSLATIONS[lang];
+
+      return `
+        <article class="product-card" data-category="${p.category}" data-customizable="${p.isCustomizable}" data-price="${p.price}">
+          <div class="product-image-wrap">
+            <img src="${p.image}" alt="${name}" loading="lazy" />
+            <div class="product-quick-actions">
+              <a href="product.html?id=${p.id}" class="btn-card-action">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
+                <span>${dict.viewDetails}</span>
+              </a>
+              <button type="button" class="btn-card-action wa-action js-quick-order-btn" data-product-id="${p.id}">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor"><path d="M12.04 2c-5.46 0-9.91 4.45-9.91 9.91 0 1.75.46 3.45 1.32 4.95L2.05 22l5.25-1.38c1.45.79 3.08 1.21 4.74 1.21 5.46 0 9.91-4.45 9.91-9.91 0-2.65-1.03-5.14-2.9-7.01A9.82 9.82 0 0012.04 2z"/></svg>
+                <span>${dict.orderViaWhatsApp}</span>
+              </button>
+            </div>
+          </div>
+          <div class="product-info">
+            <span class="product-category-tag">${p.category}</span>
+            <h3 class="product-title"><a href="product.html?id=${p.id}">${name}</a></h3>
+            <div class="product-card-footer">
+              <div class="product-price">${p.price} <span class="currency">${currency}</span></div>
+            </div>
+          </div>
+        </article>
+      `;
+    },
+
+    // Attach quick order buttons click handlers
+    attachQuickOrderListeners: function () {
+      const self = this;
+      document.querySelectorAll('.js-quick-order-btn').forEach(function (btn) {
+        btn.addEventListener('click', function (e) {
+          e.preventDefault();
+          e.stopPropagation();
+          const prodId = btn.getAttribute('data-product-id');
+          const product = PRODUCTS.find(function (p) { return p.id === prodId; });
+          if (product) {
+            self.openOrderModal(product, 1);
+          }
+        });
+      });
+    }
+  };
+
+  // Bootstrap when DOM ready
+  document.addEventListener('DOMContentLoaded', function () {
+    window.ZahraApp.init();
+  });
+})();
