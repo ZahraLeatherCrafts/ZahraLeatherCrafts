@@ -1,0 +1,108 @@
+/* ==========================================================================
+   Zahra Leather Crafts — RTL (Right-to-Left) Stylesheet
+   Alexandria, Egypt | Full Arabic Localization Overrides
+   ========================================================================== */
+
+[dir="rtl"] {
+  text-align: right;
+  direction: rtl;
+}
+
+/* Typography refinement for Arabic */
+[dir="rtl"] body,
+[dir="rtl"] button,
+[dir="rtl"] input,
+[dir="rtl"] select,
+[dir="rtl"] textarea {
+  font-family: 'Tajawal', 'Cairo', sans-serif;
+  letter-spacing: 0 !important;
+}
+
+[dir="rtl"] .hero-title,
+[dir="rtl"] .section-title,
+[dir="rtl"] .product-detail-title {
+  font-family: 'Cairo', 'Tajawal', sans-serif;
+  letter-spacing: 0;
+  line-height: 1.35;
+}
+
+/* Navigation items & Links */
+[dir="rtl"] .nav-link::after {
+  left: auto;
+  right: 0;
+}
+
+/* Breadcrumbs arrow */
+[dir="rtl"] .breadcrumb-separator {
+  transform: rotate(180deg);
+}
+
+/* Mirror chevron icons */
+[dir="rtl"] .chevron-icon {
+  transform: rotate(180deg);
+}
+
+/* Announcement Bar & Header */
+[dir="rtl"] .announcement-bar {
+  letter-spacing: 0;
+}
+
+/* Product Card Badges */
+[dir="rtl"] .product-badge-float {
+  right: auto;
+  left: 14px;
+}
+
+/* Live monogram demo badge */
+[dir="rtl"] .live-monogram-stamp {
+  letter-spacing: 0;
+  font-family: 'Cairo', sans-serif;
+}
+
+/* Modal Close Button */
+[dir="rtl"] .modal-close-btn {
+  right: auto;
+  left: 20px;
+}
+
+/* Floating WhatsApp Button */
+[dir="rtl"] .floating-whatsapp-widget {
+  right: auto;
+  left: 28px;
+}
+
+[dir="rtl"] .floating-wa-label {
+  transform: translateX(-10px);
+}
+
+[dir="rtl"] .floating-whatsapp-widget:hover .floating-wa-label {
+  transform: translateX(0);
+}
+
+/* Mobile Drawer */
+[dir="rtl"] .mobile-drawer {
+  left: auto;
+  right: 0;
+  transform: translateX(100%);
+}
+
+[dir="rtl"] .mobile-drawer.active {
+  transform: translateX(0);
+}
+
+/* Specifications Table / Details */
+[dir="rtl"] .spec-label {
+  margin-left: 16px;
+  margin-right: 0;
+}
+
+/* Footer Section */
+[dir="rtl"] .footer-col-title::after {
+  left: auto;
+  right: 0;
+}
+
+/* Stitch Divider */
+[dir="rtl"] .stitch-divider .leaf-icon {
+  transform: scaleX(-1);
+}
