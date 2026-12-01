@@ -633,12 +633,93 @@ function closeModal() {
   colorVariantEntries = [];
   photoColorAssignments = {};
   colorVariantMains = {};
+  adminSelectedPickerHex = '#7C3A16';
+  adminSelectedPickerIsCustom = false;
+}
+
+const ADMIN_COLOR_PALETTE = [
+  { hex: '#B66E36', name: 'Tan' },
+  { hex: '#7C3A16', name: 'Cognac' },
+  { hex: '#3E2214', name: 'Espresso' },
+  { hex: '#1A1715', name: 'Black' },
+  { hex: '#6E1E2A', name: 'Burgundy' },
+  { hex: '#A3321E', name: 'Red' },
+  { hex: '#C85A3B', name: 'Coral Rust' },
+  { hex: '#C68038', name: 'Camel Amber' },
+  { hex: '#D6C2A8', name: 'Champagne Beige' },
+  { hex: '#E4D2B8', name: 'Natural Cream' },
+  { hex: '#1E5646', name: 'Green' },
+  { hex: '#556B2F', name: 'Olive' },
+  { hex: '#147B7F', name: 'Turquoise' },
+  { hex: '#1E3A5F', name: 'Navy' },
+  { hex: '#4A667E', name: 'Slate Blue' },
+  { hex: '#6B4C7A', name: 'Purple' },
+  { hex: '#C4A4D4', name: 'Lilac' },
+  { hex: '#4A4E54', name: 'Charcoal' }
+];
+let adminSelectedPickerHex = '#7C3A16';
+let adminSelectedPickerIsCustom = false;
+
+function updateAdminSelectedColorPreview(hex, isCustom) {
+  adminSelectedPickerHex = String(hex || '#7C3A16').toUpperCase();
+  adminSelectedPickerIsCustom = Boolean(isCustom);
+  const dotEl = document.getElementById('adminSelectedColorDot');
+  const hexBadgeEl = document.getElementById('adminSelectedColorHex');
+  if (dotEl) dotEl.style.background = adminSelectedPickerHex;
+  if (hexBadgeEl) hexBadgeEl.textContent = adminSelectedPickerHex;
+}
+
+function selectAdminPaletteColor(hex, presetName) {
+  updateAdminSelectedColorPreview(hex, false);
+  const nameEl = document.getElementById('newColorName');
+  const hexEl = document.getElementById('newColorValue');
+  if (hexEl) hexEl.value = adminSelectedPickerHex;
+  if (nameEl && presetName) nameEl.value = presetName;
+  renderAdminColorPalette();
+}
+
+function onAdminCustomColorPick(hex) {
+  updateAdminSelectedColorPreview(hex, true);
+  const palette = document.getElementById('adminColorPalette');
+  if (palette) {
+    palette.querySelectorAll('.admin-color-swatch').forEach(btn => {
+      btn.classList.remove('active');
+      btn.setAttribute('aria-checked', 'false');
+    });
+    const customBtn = palette.querySelector('.admin-color-picker-btn');
+    const wheel = palette.querySelector('.admin-color-picker-wheel');
+    if (customBtn) customBtn.classList.add('active');
+    if (wheel) wheel.style.background = adminSelectedPickerHex;
+  }
+}
+
+function renderAdminColorPalette() {
+  const palette = document.getElementById('adminColorPalette');
+  if (!palette) return;
+  const swatchesHtml = ADMIN_COLOR_PALETTE.map(swatch => {
+    const isAdded = colorVariantEntries.some(entry =>
+      String(entry.hex || '').toUpperCase() === swatch.hex.toUpperCase() ||
+      String(entry.name || '').trim().toLowerCase() === swatch.name.toLowerCase()
+    );
+    const isActive = !adminSelectedPickerIsCustom && adminSelectedPickerHex.toUpperCase() === swatch.hex.toUpperCase();
+    return `<button type="button" class="admin-color-swatch ${isActive ? 'active' : ''}" style="background:${swatch.hex}" title="${escapeHtml(swatch.name)} (${swatch.hex})" aria-label="${escapeHtml(swatch.name)}" role="radio" aria-checked="${isActive ? 'true' : 'false'}" onclick="selectAdminPaletteColor('${swatch.hex}', '${escapeJs(swatch.name)}')">${isAdded ? '✓' : ''}</button>`;
+  }).join('');
+
+  const customWheelBg = adminSelectedPickerIsCustom ? adminSelectedPickerHex : '';
+  palette.innerHTML = swatchesHtml + `
+    <label class="admin-color-picker-btn ${adminSelectedPickerIsCustom ? 'active' : ''}" title="Pick any custom shade">
+      <span class="admin-color-picker-wheel" ${customWheelBg ? `style="background:${escapeHtml(customWheelBg)}"` : ''}></span>
+      <span>Custom</span>
+      <input type="color" id="newColorValue" value="${escapeHtml(adminSelectedPickerHex)}" aria-label="Pick custom color" oninput="onAdminCustomColorPick(this.value)" />
+    </label>`;
+  updateAdminSelectedColorPreview(adminSelectedPickerHex, adminSelectedPickerIsCustom);
 }
 
 function renderColorVariantsList() {
   const list = document.getElementById('colorVariantsList');
   if (!list) return;
-  list.innerHTML = colorVariantEntries.map((entry, index) => `<div class="color-variant-row"><span class="color-swatch-preview" style="background:${escapeHtml(entry.hex)}"></span><strong>${escapeHtml(entry.name)}</strong><div class="color-order-actions"><button type="button" onclick="moveColorVariant(${index}, -1)" ${index === 0 ? 'disabled' : ''} aria-label="Move ${escapeHtml(entry.name)} earlier">↑</button><button type="button" onclick="moveColorVariant(${index}, 1)" ${index === colorVariantEntries.length - 1 ? 'disabled' : ''} aria-label="Move ${escapeHtml(entry.name)} later">↓</button></div><button type="button" onclick="removeColorVariant(${index})" aria-label="Remove ${escapeHtml(entry.name)}">×</button></div>`).join('');
+  list.innerHTML = colorVariantEntries.map((entry, index) => `<div class="color-variant-row"><span class="color-swatch-preview" style="background:${escapeHtml(entry.hex)}"></span><strong>${escapeHtml(entry.name)}</strong><span class="color-variant-hex">${escapeHtml(String(entry.hex || '').toUpperCase())}</span><div class="color-order-actions"><button type="button" onclick="moveColorVariant(${index}, -1)" ${index === 0 ? 'disabled' : ''} aria-label="Move ${escapeHtml(entry.name)} earlier">↑</button><button type="button" onclick="moveColorVariant(${index}, 1)" ${index === colorVariantEntries.length - 1 ? 'disabled' : ''} aria-label="Move ${escapeHtml(entry.name)} later">↓</button></div><button type="button" onclick="removeColorVariant(${index})" aria-label="Remove ${escapeHtml(entry.name)}">×</button></div>`).join('');
+  renderAdminColorPalette();
 }
 
 function moveColorVariant(index, direction) {
@@ -656,9 +737,10 @@ function addColorVariant() {
   const nameEl = document.getElementById('newColorName');
   const hexEl = document.getElementById('newColorValue');
   const name = nameEl.value.trim();
+  const chosenHex = (hexEl && hexEl.value ? hexEl.value : adminSelectedPickerHex || '#7C3A16').toUpperCase();
   if (!name) return showToast('Enter a color name first.', 'error');
   if (colorVariantEntries.some(entry => entry.name.toLowerCase() === name.toLowerCase())) return showToast('This color already exists.', 'error');
-  colorVariantEntries.push({ name, hex: hexEl.value || '#6b3f27', photos: [], main: '' });
+  colorVariantEntries.push({ name, hex: chosenHex, photos: [], main: '' });
   colorVariantNames = colorVariantEntries.map(entry => entry.name);
   nameEl.value = '';
   renderColorVariantsList();
@@ -1279,25 +1361,58 @@ function renderOrders() {
   if (count) count.textContent = `Showing ${filtered.length} of ${allOrders.length} order${allOrders.length === 1 ? '' : 's'}`;
   if (empty) empty.style.display = filtered.length ? 'none' : 'block';
   container.innerHTML = filtered.map(order => {
-    const adminPercent = Number(order.admin_discount_percent) || 0;
-    const adminDiscount = Number(order.admin_discount_amount) || Math.round(Number(order.product_total) * adminPercent / 100);
-    const shippingIsSaved = order.shipping_fee !== null && order.shipping_fee !== undefined;
-    const grand = shippingIsSaved ? Math.max(0, Number(order.product_total) - adminDiscount) + Number(order.shipping_fee) : null;
+    const isCustom = Boolean(order.is_custom_order);
+    const customDetails = (order.custom_order_details && typeof order.custom_order_details === 'object') ? order.custom_order_details : {};
     const items = Array.isArray(order.items) ? order.items : [];
-    const itemHtml = items.map(item => `<div class="order-admin-item">
-      <img class="order-admin-item-image" src="${escapeHtml(resolveImageUrl(item.image || 'assets/images/placeholder-product-bag-01.jpg'))}" alt="${escapeHtml(item.name_en || item.name_ar || 'Product')}" loading="lazy" />
-      <div class="order-admin-item-info"><strong>${escapeHtml(item.name_en || item.name_ar || item.id || 'Product')}</strong>${item.variant ? `<span>${escapeHtml(item.variant)}</span>` : ''}${item.custom_note ? `<span>Customization: ${escapeHtml(item.custom_note)}</span>` : ''}<span>${Number(item.qty) || 0} × ${formatOrderMoney(item.unit_price)} EGP</span></div>
-      <strong class="order-admin-item-total">${formatOrderMoney(Number(item.qty) * Number(item.unit_price))} EGP</strong>
-    </div>`).join('');
-    const customerDiscountRow = Number(order.discount_amount) > 0
+    const customImages = Array.isArray(customDetails.images) && customDetails.images.length
+      ? customDetails.images.filter(Boolean)
+      : items.map(i => i.image).filter(Boolean);
+    const customPriceIsSaved = order.custom_price !== null && order.custom_price !== undefined;
+    const baseProductTotal = isCustom ? (customPriceIsSaved ? Number(order.custom_price) : 0) : Number(order.product_total);
+    const adminPercent = Number(order.admin_discount_percent) || 0;
+    const adminDiscount = (isCustom && !customPriceIsSaved) ? 0 : (Number(order.admin_discount_amount) || Math.round(baseProductTotal * adminPercent / 100));
+    const shippingIsSaved = order.shipping_fee !== null && order.shipping_fee !== undefined;
+    const canCalculateGrand = shippingIsSaved && (!isCustom || customPriceIsSaved);
+    const grand = canCalculateGrand ? Math.max(0, baseProductTotal - adminDiscount) + Number(order.shipping_fee) : null;
+    const colorText = customDetails.color || '—';
+    const colorHexMatch = colorText.match(/#[0-9A-Fa-f]{6}/);
+    const colorDisplayHtml = colorHexMatch
+      ? `<span class="order-custom-color-val"><span class="order-custom-color-dot" style="background:${escapeHtml(colorHexMatch[0])}"></span>${escapeHtml(colorText)}</span>`
+      : escapeHtml(colorText);
+    const itemHtml = isCustom
+      ? `<div class="order-custom-request-box">
+          ${customImages.length ? `<div class="order-custom-photos-grid">${customImages.map((imgUrl, idx) => `<button type="button" class="order-custom-photo-thumb" onclick="openImagePreview('${escapeJs(resolveImageUrl(imgUrl))}')" title="View photo ${idx + 1}"><img src="${escapeHtml(resolveImageUrl(imgUrl))}" alt="Custom order reference ${idx + 1}" loading="lazy" /></button>`).join('')}</div>` : '<p>No reference photos attached.</p>'}
+          <div class="order-custom-specs-list">
+            <div><span>Description</span><strong>${escapeHtml(customDetails.description || (items[0] && items[0].custom_note) || '—')}</strong></div>
+            <div><span>Color</span><strong>${colorDisplayHtml}</strong></div>
+            <div><span>Dimensions</span><strong>${escapeHtml(customDetails.dimensions || '—')}</strong></div>
+            ${customDetails.notes ? `<div><span>Additional details</span><strong>${escapeHtml(customDetails.notes)}</strong></div>` : ''}
+          </div>
+        </div>`
+      : items.map(item => `<div class="order-admin-item">
+          <img class="order-admin-item-image" src="${escapeHtml(resolveImageUrl(item.image || 'assets/images/placeholder-product-bag-01.jpg'))}" alt="${escapeHtml(item.name_en || item.name_ar || 'Product')}" loading="lazy" />
+          <div class="order-admin-item-info"><strong>${escapeHtml(item.name_en || item.name_ar || item.id || 'Product')}</strong>${item.variant ? `<span>${escapeHtml(item.variant)}</span>` : ''}${item.custom_note ? `<span>Customization: ${escapeHtml(item.custom_note)}</span>` : ''}<span>${Number(item.qty) || 0} × ${formatOrderMoney(item.unit_price)} EGP</span></div>
+          <strong class="order-admin-item-total">${formatOrderMoney(Number(item.qty) * Number(item.unit_price))} EGP</strong>
+        </div>`).join('');
+    const customerDiscountRow = !isCustom && Number(order.discount_amount) > 0
       ? `<div class="order-pricing-row"><span>Customer discount${order.discount_code ? ` · ${escapeHtml(order.discount_code)}` : ''}${Number(order.discount_percent) > 0 ? ` · ${formatOrderMoney(order.discount_percent)}%` : ''}</span><strong>−${formatOrderMoney(order.discount_amount)} EGP</strong></div>`
       : '';
     const hasSavedAdminCode = Boolean(order.admin_discount_code);
     const savedDiscountFeedback = hasSavedAdminCode
       ? `<span>✓ Code <strong>${escapeHtml(order.admin_discount_code)}</strong> applied (${formatOrderMoney(adminPercent)}% off products).</span><button type="button" class="btn-clear-discount-code" onclick="clearAdminOrderDiscount(${Number(order.id)}, this)">Remove</button>`
       : '';
-    return `<article class="order-admin-card order-admin-card-full" data-order-id="${Number(order.id)}" data-validated-code="${escapeHtml(order.admin_discount_code || '')}" data-validated-percent="${hasSavedAdminCode ? escapeHtml(String(adminPercent)) : ''}">
-      <header class="order-admin-card-top"><div><strong>${escapeHtml(order.order_number)}</strong><span>${new Date(order.created_at).toLocaleString()}</span></div>
+    const canSendWhatsApp = shippingIsSaved && (!isCustom || customPriceIsSaved);
+    const grandMissingText = isCustom && !customPriceIsSaved
+      ? 'Set product price & shipping fee to calculate'
+      : 'Set shipping fee to calculate';
+    const pricingSummaryTopHtml = isCustom
+      ? `<label class="order-shipping-field order-custom-price-field">Product price (EGP)<input class="form-input" data-field="custom_price" type="number" min="0" step="0.01" placeholder="Enter price; blank means not set" value="${customPriceIsSaved ? escapeHtml(String(order.custom_price)) : ''}" oninput="updateOrderCardTotals(this.closest('.order-admin-card-full'))" /></label>
+         <div class="order-pricing-row"><span>Product price</span><strong data-role="custom-product-price">${customPriceIsSaved ? formatOrderMoney(baseProductTotal) + ' EGP' : 'Set product price'}</strong></div>`
+      : `<div class="order-pricing-row"><span>Original subtotal</span><strong>${formatOrderMoney(order.subtotal)} EGP</strong></div>
+         ${customerDiscountRow}
+         <div class="order-pricing-row"><span>Product total after customer discount</span><strong>${formatOrderMoney(order.product_total)} EGP</strong></div>`;
+    return `<article class="order-admin-card order-admin-card-full ${isCustom ? 'order-admin-card-custom' : ''}" data-order-id="${Number(order.id)}" data-validated-code="${escapeHtml(order.admin_discount_code || '')}" data-validated-percent="${hasSavedAdminCode ? escapeHtml(String(adminPercent)) : ''}">
+      <header class="order-admin-card-top"><div>${isCustom ? '<span class="order-type-badge custom">🎨 Customized Order</span>' : ''}<strong>${escapeHtml(order.order_number)}</strong><span>${new Date(order.created_at).toLocaleString()}</span></div>
         <select class="order-status-select ${orderStatusClass(order.status)}" data-field="status" aria-label="Order status" onchange="setOrderStatusAppearance(this)">${['Pending', 'Accepted & In Progress', 'Being Shipped', 'Done', 'Cancelled'].map(status => `<option value="${status}" ${order.status === status ? 'selected' : ''}>${status}</option>`).join('')}</select>
       </header>
       <div class="order-card-collapsed-summary">
@@ -1313,12 +1428,10 @@ function renderOrders() {
         <label class="order-inline-full">Delivery address<textarea class="form-input" data-field="customer_address" rows="2">${escapeHtml(order.customer_address || '')}</textarea></label>
         <label class="order-inline-full">Customer notes<textarea class="form-input" data-field="customer_notes" rows="2">${escapeHtml(order.customer_notes || '')}</textarea></label>
       </div></section>
-      <section class="order-inline-section"><h4>Products <small>${items.length} item${items.length === 1 ? '' : 's'}</small></h4>${itemHtml || '<p>No product details saved.</p>'}</section>
+      <section class="order-inline-section"><h4>${isCustom ? `Customized product request <small>${customImages.length} photo${customImages.length === 1 ? '' : 's'}</small>` : `Products <small>${items.length} item${items.length === 1 ? '' : 's'}</small>`}</h4>${itemHtml || '<p>No product details saved.</p>'}</section>
       <section class="order-inline-section"><h4>Private admin comment</h4><textarea class="form-input order-note-field" data-field="internal_note" rows="3" placeholder="Private reminder for the admin">${escapeHtml(order.internal_note || '')}</textarea></section>
       <section class="order-inline-section"><h4>Pricing</h4>
-        <div class="order-pricing-row"><span>Original subtotal</span><strong>${formatOrderMoney(order.subtotal)} EGP</strong></div>
-        ${customerDiscountRow}
-        <div class="order-pricing-row"><span>Product total after customer discount</span><strong>${formatOrderMoney(order.product_total)} EGP</strong></div>
+        ${pricingSummaryTopHtml}
         <div class="order-admin-discount-fields">
           <label>Admin discount code
             <div class="order-discount-code-input-group">
@@ -1332,13 +1445,13 @@ function renderOrders() {
         </div>
         <div class="order-discount-feedback ${hasSavedAdminCode ? 'success' : ''}" data-role="discount-feedback" aria-live="polite" ${hasSavedAdminCode ? '' : 'hidden'}>${savedDiscountFeedback}</div>
         <div class="order-pricing-row"><span>Admin discount amount</span><strong data-role="admin-discount-amount">${formatOrderMoney(adminDiscount)} EGP</strong></div>
-        <div class="order-pricing-row"><span>Products after all discounts</span><strong data-role="discounted-product-total">${formatOrderMoney(Math.max(0, Number(order.product_total) - adminDiscount))} EGP</strong></div>
+        <div class="order-pricing-row"><span>Products after all discounts</span><strong data-role="discounted-product-total">${isCustom && !customPriceIsSaved ? 'Set product price to calculate' : formatOrderMoney(Math.max(0, baseProductTotal - adminDiscount)) + ' EGP'}</strong></div>
         <label class="order-shipping-field">Shipping fee (EGP)<input class="form-input" data-field="shipping_fee" type="number" min="0" step="0.01" placeholder="Enter fee; blank means not set" value="${shippingIsSaved ? escapeHtml(String(order.shipping_fee)) : ''}" oninput="updateOrderCardTotals(this.closest('.order-admin-card-full'))" /></label>
-        <div class="order-pricing-row order-grand-total"><span>Grand total</span><strong data-role="grand-total">${grand === null ? 'Set shipping fee to calculate' : formatOrderMoney(grand) + ' EGP'}</strong></div>
+        <div class="order-pricing-row order-grand-total"><span>Grand total</span><strong data-role="grand-total">${grand === null ? grandMissingText : formatOrderMoney(grand) + ' EGP'}</strong></div>
       </section>
       <section class="order-inline-section"><h4>Message note for customer</h4><textarea class="form-input order-note-field" data-field="customer_message_note" rows="3" placeholder="Optional note appended to the WhatsApp message, such as production time">${escapeHtml(order.customer_message_note || '')}</textarea></section>
       <footer class="order-card-actions"><button type="button" class="btn-modal-save" onclick="saveOrderCard(${Number(order.id)})">Save changes</button>
-        ${shippingIsSaved ? `<button type="button" class="btn-add-primary" onclick="sendOrderConfirmationWhatsApp(${Number(order.id)})">Send Confirmation via WhatsApp</button>` : '<span class="order-wa-hint">Save a shipping fee to enable WhatsApp confirmation.</span>'}</footer>
+        ${canSendWhatsApp ? `<div class="order-wa-send-group"><select class="order-wa-lang-select" data-field="wa_lang" aria-label="WhatsApp message language"><option value="ar">🇪🇬 عربي (مصري)</option><option value="en">🇬🇧 English</option></select><button type="button" class="btn-add-primary" onclick="sendOrderConfirmationWhatsApp(${Number(order.id)})">Send Confirmation via WhatsApp</button></div>` : `<span class="order-wa-hint">${isCustom ? 'Save a product price and shipping fee to enable WhatsApp confirmation.' : 'Save a shipping fee to enable WhatsApp confirmation.'}</span>`}</footer>
       </div>
     </article>`;
   }).join('');
@@ -1363,18 +1476,34 @@ function setOrderStatusAppearance(select) {
   select.className = 'order-status-select ' + orderStatusClass(select.value);
 }
 
+function getOrderCardBaseProductTotal(card, order) {
+  if (order && order.is_custom_order) {
+    const customInput = card ? card.querySelector('[data-field="custom_price"]') : null;
+    const raw = customInput ? customInput.value : (order.custom_price !== null && order.custom_price !== undefined ? String(order.custom_price) : '');
+    if (raw === '' || raw === null || raw === undefined) return { hasPrice: false, amount: 0 };
+    return { hasPrice: true, amount: Math.max(0, Number(raw) || 0) };
+  }
+  return { hasPrice: true, amount: Number(order ? order.product_total : 0) || 0 };
+}
+
 function updateOrderCardTotals(card) {
   if (!card) return;
   const order = allOrders.find(item => Number(item.id) === Number(card.dataset.orderId));
   if (!order) return;
+  const { hasPrice, amount: baseTotal } = getOrderCardBaseProductTotal(card, order);
+  const customPriceEl = card.querySelector('[data-role="custom-product-price"]');
+  if (customPriceEl) {
+    customPriceEl.textContent = hasPrice ? formatOrderMoney(baseTotal) + ' EGP' : 'Set product price';
+  }
   const percent = Math.min(100, Math.max(0, Number(card.querySelector('[data-field="admin_discount_percent"]').value) || 0));
-  const discount = Math.round(Number(order.product_total) * percent / 100);
-  const productTotal = Math.max(0, Number(order.product_total) - discount);
+  const discount = hasPrice ? Math.round(baseTotal * percent / 100) : 0;
+  const productTotal = Math.max(0, baseTotal - discount);
   const shippingValue = card.querySelector('[data-field="shipping_fee"]').value;
-  const grand = shippingValue === '' ? null : productTotal + Math.max(0, Number(shippingValue) || 0);
+  const grand = (!hasPrice || shippingValue === '') ? null : productTotal + Math.max(0, Number(shippingValue) || 0);
   card.querySelector('[data-role="admin-discount-amount"]').textContent = formatOrderMoney(discount) + ' EGP';
-  card.querySelector('[data-role="discounted-product-total"]').textContent = formatOrderMoney(productTotal) + ' EGP';
-  card.querySelector('[data-role="grand-total"]').textContent = grand === null ? 'Set shipping fee to calculate' : formatOrderMoney(grand) + ' EGP';
+  card.querySelector('[data-role="discounted-product-total"]').textContent = hasPrice ? formatOrderMoney(productTotal) + ' EGP' : 'Set product price to calculate';
+  const grandMissingText = !hasPrice ? 'Set product price & shipping fee to calculate' : 'Set shipping fee to calculate';
+  card.querySelector('[data-role="grand-total"]').textContent = grand === null ? grandMissingText : formatOrderMoney(grand) + ' EGP';
 }
 
 function showOrderDiscountFeedback(card, type, messageHtml) {
@@ -1490,12 +1619,20 @@ async function applyAdminOrderDiscountCode(id, triggerEl) {
   const applyBtn = card.querySelector('.btn-apply-discount-code');
   if (!codeInput || !percentInput) return false;
 
+  const { hasPrice, amount: baseProductTotal } = getOrderCardBaseProductTotal(card, order);
+  if (order.is_custom_order && !hasPrice) {
+    const msg = 'Please enter the product price first before applying a discount code.';
+    showOrderDiscountFeedback(card, 'error', `<span>⚠️ ${escapeHtml(msg)}</span>`);
+    showToast(msg, 'error');
+    return false;
+  }
+
   if (applyBtn) {
     applyBtn.disabled = true;
     applyBtn.textContent = 'Checking…';
   }
   try {
-    const result = await validateAdminDiscountCode(codeInput.value, Number(order.product_total));
+    const result = await validateAdminDiscountCode(codeInput.value, baseProductTotal);
     if (!result.valid) {
       showOrderDiscountFeedback(card, 'error', `<span>⚠️ ${escapeHtml(result.message)}</span>`);
       showToast(result.message, 'error');
@@ -1508,13 +1645,18 @@ async function applyAdminOrderDiscountCode(id, triggerEl) {
     card.dataset.validatedPercent = String(result.discount_percent);
     updateOrderCardTotals(card);
 
-    const adminDiscountAmount = Math.round(Number(order.product_total) * result.discount_percent / 100);
+    const adminDiscountAmount = Math.round(baseProductTotal * result.discount_percent / 100);
     const discountUpdates = {
       admin_discount_code: result.code,
       admin_discount_percent: result.discount_percent,
       admin_discount_amount: adminDiscountAmount,
       updated_at: new Date().toISOString()
     };
+    if (order.is_custom_order) {
+      discountUpdates.custom_price = baseProductTotal;
+      discountUpdates.subtotal = baseProductTotal;
+      discountUpdates.product_total = baseProductTotal;
+    }
     const { error } = await supabaseClient.from('orders').update(discountUpdates).eq('id', Number(id));
     if (error) throw error;
 
@@ -1570,14 +1712,31 @@ async function clearAdminOrderDiscount(id, triggerEl) {
   }
 }
 
-async function saveOrderCard(id, whatsappWindow = null) {
+async function saveOrderCard(id, whatsappWindow = null, waLang = 'ar') {
   const card = document.querySelector(`.order-admin-card-full[data-order-id="${Number(id)}"]`);
   const order = allOrders.find(item => Number(item.id) === Number(id));
   if (!card || !order) { if (whatsappWindow) whatsappWindow.close(); return false; }
   const get = field => card.querySelector(`[data-field="${field}"]`);
+  const isCustom = Boolean(order.is_custom_order);
+  const customPriceRaw = isCustom && get('custom_price') ? get('custom_price').value : '';
+  const customPrice = isCustom ? (customPriceRaw === '' ? null : Number(customPriceRaw)) : null;
+  if (isCustom && customPrice !== null && (!Number.isFinite(customPrice) || customPrice < 0)) {
+    showToast('Product price must be zero or greater.', 'error');
+    if (whatsappWindow) whatsappWindow.close();
+    return false;
+  }
+  const effectiveProductTotal = isCustom ? (customPrice === null ? 0 : customPrice) : Number(order.product_total);
+
   const rawAdminCode = get('admin_discount_code').value.trim().toUpperCase();
   if (rawAdminCode && rawAdminCode !== (card.dataset.validatedCode || '').toUpperCase()) {
-    const validation = await validateAdminDiscountCode(rawAdminCode, Number(order.product_total));
+    if (isCustom && customPrice === null) {
+      const msg = 'Please enter the product price first before applying a discount code.';
+      showOrderDiscountFeedback(card, 'error', `<span>⚠️ ${escapeHtml(msg)}</span>`);
+      showToast(msg, 'error');
+      if (whatsappWindow) whatsappWindow.close();
+      return false;
+    }
+    const validation = await validateAdminDiscountCode(rawAdminCode, effectiveProductTotal);
     if (!validation.valid) {
       showOrderDiscountFeedback(card, 'error', `<span>⚠️ ${escapeHtml(validation.message)}</span>`);
       showToast(validation.message, 'error');
@@ -1608,7 +1767,9 @@ async function saveOrderCard(id, whatsappWindow = null) {
     if (whatsappWindow) whatsappWindow.close();
     return false;
   }
-  const adminDiscountAmount = Math.round(Number(order.product_total) * adminPercent / 100);
+  const adminDiscountAmount = isCustom && customPrice === null
+    ? 0
+    : Math.round(effectiveProductTotal * adminPercent / 100);
   const updates = {
     customer_name: get('customer_name').value.trim(),
     customer_phone: get('customer_phone').value.trim(),
@@ -1625,6 +1786,11 @@ async function saveOrderCard(id, whatsappWindow = null) {
     status: get('status').value,
     updated_at: new Date().toISOString()
   };
+  if (isCustom) {
+    updates.custom_price = customPrice;
+    updates.subtotal = customPrice === null ? 0 : customPrice;
+    updates.product_total = customPrice === null ? 0 : customPrice;
+  }
   const saveButton = card.querySelector('.order-card-actions .btn-modal-save');
   if (saveButton) { saveButton.disabled = true; saveButton.textContent = 'Saving…'; }
   try {
@@ -1641,7 +1807,7 @@ async function saveOrderCard(id, whatsappWindow = null) {
       const savedOrder = allOrders.find(item => Number(item.id) === Number(id));
       const phone = normalizeEgyptianWhatsAppPhone(savedOrder.customer_phone);
       if (!phone) { whatsappWindow.close(); showToast('The customer phone number is invalid.', 'error'); return false; }
-      whatsappWindow.location.href = `https://wa.me/${phone}?text=${encodeURIComponent(buildOrderConfirmationMessage(savedOrder))}`;
+      whatsappWindow.location.href = `https://wa.me/${phone}?text=${encodeURIComponent(buildOrderConfirmationMessage(savedOrder, waLang))}`;
     }
     return true;
   } catch (error) {
@@ -1754,46 +1920,166 @@ function normalizeEgyptianWhatsAppPhone(phone) {
   return digits;
 }
 
-function buildOrderConfirmationMessage(order) {
+function buildOrderConfirmationMessage(order, lang = 'ar') {
+  const isAr = lang === 'ar';
+  const isCustom = Boolean(order.is_custom_order);
   const items = Array.isArray(order.items) ? order.items : [];
+  const baseProductPrice = isCustom
+    ? (order.custom_price !== null && order.custom_price !== undefined ? Number(order.custom_price) : Number(order.product_total) || 0)
+    : Number(order.product_total) || 0;
   const adminPercent = Number(order.admin_discount_percent) || 0;
-  const adminAmount = Number(order.admin_discount_amount) || Math.round(Number(order.product_total) * adminPercent / 100);
-  const productAfterDiscounts = Math.max(0, Number(order.product_total) - adminAmount);
+  const adminAmount = Number(order.admin_discount_amount) || Math.round(baseProductPrice * adminPercent / 100);
+  const productAfterDiscounts = Math.max(0, baseProductPrice - adminAmount);
   const grandTotal = productAfterDiscounts + Number(order.shipping_fee || 0);
-  const lines = [
-    `Hello ${order.customer_name}, please confirm your order #${order.order_number}.`,
+  const cur = isAr ? 'ج.م' : 'EGP';
+  const addressLine = `${order.customer_address || ''}${order.customer_city ? (isAr ? '، ' : ', ') + order.customer_city : ''}`;
+  const workshopNote = order.customer_message_note ? order.customer_message_note.trim() : '';
+
+  if (isCustom) {
+    const customDetails = (order.custom_order_details && typeof order.custom_order_details === 'object') ? order.custom_order_details : {};
+    const desc = customDetails.description || (items[0] && items[0].custom_note) || '—';
+    const color = customDetails.color || '—';
+    const dims = customDetails.dimensions || '—';
+    const extraNotes = customDetails.notes ? customDetails.notes.trim() : '';
+
+    const lines = isAr ? [
+      `أهلاً بيك يا ${order.customer_name}! 👋✨`,
+      `نوّرتنا في *Zahra Leather Crafts* 🤎`,
+      `راجعنا تفاصيل وصور القطعة المخصصة وجهزنا لك التسعير لطلبك رقم *#${order.order_number}*:`,
+      '',
+      '👤 *بيانات العميل والتوصيل*',
+      `• الاسم: ${order.customer_name}`,
+      `• رقم الموبايل: ${order.customer_phone}`,
+      order.customer_secondary_phone ? `• رقم إضافي: ${order.customer_secondary_phone}` : null,
+      `• عنوان التوصيل: ${addressLine}`,
+      '',
+      '🎨 *تفاصيل القطعة المخصصة*',
+      `• الوصف: ${desc}`,
+      `• اللون: ${color}`,
+      `• المقاسات: ${dims}`,
+      extraNotes ? `• تفاصيل إضافية: ${extraNotes}` : null,
+      '',
+      '💰 *تفاصيل الحساب*',
+      `• سعر القطعة المخصصة: ${formatOrderMoney(baseProductPrice)} ${cur}`,
+      adminAmount > 0 ? `• خصم${order.admin_discount_code ? ' (' + order.admin_discount_code + ')' : ''}${adminPercent > 0 ? ' · ' + formatOrderMoney(adminPercent) + '%' : ''}: −${formatOrderMoney(adminAmount)} ${cur}` : null,
+      adminAmount > 0 ? `• سعر القطعة بعد الخصم: ${formatOrderMoney(productAfterDiscounts)} ${cur}` : null,
+      `• مصاريف الشحن: ${formatOrderMoney(order.shipping_fee)} ${cur}`,
+      `• *الإجمالي النهائي: ${formatOrderMoney(grandTotal)} ${cur}*`,
+      workshopNote ? '' : null,
+      workshopNote ? '📝 *ملاحظة من الورشة*' : null,
+      workshopNote ? `• ${workshopNote}` : null,
+      '',
+      'مستنيين ردك بتأكيد الاوردر'
+    ] : [
+      `Hello ${order.customer_name}! 👋✨`,
+      `Thank you so much for your custom request with *Zahra Leather Crafts* 🤎`,
+      `We reviewed your design and prepared the details & pricing for your customized order *#${order.order_number}*:`,
+      '',
+      '👤 *Customer Details*',
+      `• Name: ${order.customer_name}`,
+      `• Phone: ${order.customer_phone}`,
+      order.customer_secondary_phone ? `• Secondary phone: ${order.customer_secondary_phone}` : null,
+      `• Delivery address: ${addressLine}`,
+      '',
+      '🎨 *Customized Piece Details*',
+      `• Description: ${desc}`,
+      `• Color: ${color}`,
+      `• Dimensions: ${dims}`,
+      extraNotes ? `• Extra notes: ${extraNotes}` : null,
+      '',
+      '💰 *Price Summary*',
+      `• Piece price: ${formatOrderMoney(baseProductPrice)} ${cur}`,
+      adminAmount > 0 ? `• Discount${order.admin_discount_code ? ' (' + order.admin_discount_code + ')' : ''}${adminPercent > 0 ? ' · ' + formatOrderMoney(adminPercent) + '%' : ''}: −${formatOrderMoney(adminAmount)} ${cur}` : null,
+      adminAmount > 0 ? `• Piece price after discount: ${formatOrderMoney(productAfterDiscounts)} ${cur}` : null,
+      `• Shipping fee: ${formatOrderMoney(order.shipping_fee)} ${cur}`,
+      `• *Grand total: ${formatOrderMoney(grandTotal)} ${cur}*`,
+      workshopNote ? '' : null,
+      workshopNote ? '📝 *Workshop Note*' : null,
+      workshopNote ? `• ${workshopNote}` : null,
+      '',
+      'Please reply to confirm your customized order so our artisans can start crafting it for you! 🤎✨'
+    ];
+    return lines.filter(line => line !== null && line !== undefined).join('\n');
+  }
+
+  const itemLines = items.flatMap(item => {
+    const title = isAr ? (item.name_ar || item.name_en || item.id) : (item.name_en || item.name_ar || item.id);
+    const line = `• ${title}${item.variant ? ' (' + item.variant + ')' : ''} — ${item.qty} × ${formatOrderMoney(item.unit_price)} ${cur} = ${formatOrderMoney(Number(item.qty) * Number(item.unit_price))} ${cur}`;
+    return item.custom_note
+      ? [line, `  ↳ ${isAr ? 'تخصيص' : 'Customization'}: ${item.custom_note}`]
+      : [line];
+  });
+
+  const lines = isAr ? [
+    `أهلاً بيك يا ${order.customer_name}! 👋✨`,
+    `نوّرتنا في *Zahra Leather Crafts* 🤎`,
+    `دي تفاصيل طلبك رقم *#${order.order_number}* علشان نأكدها معاك قبل التجهيز:`,
     '',
-    `Customer: ${order.customer_name}`,
-    `Phone: ${order.customer_phone}`,
-    order.customer_secondary_phone ? `Secondary phone: ${order.customer_secondary_phone}` : null,
-    `Delivery address: ${order.customer_address}${order.customer_city ? ', ' + order.customer_city : ''}`,
-    order.customer_notes ? `Customer notes: ${order.customer_notes}` : null,
+    '👤 *بيانات العميل والتوصيل*',
+    `• الاسم: ${order.customer_name}`,
+    `• رقم الموبايل: ${order.customer_phone}`,
+    order.customer_secondary_phone ? `• رقم إضافي: ${order.customer_secondary_phone}` : null,
+    `• عنوان التوصيل: ${addressLine}`,
+    order.customer_notes ? `• ملاحظاتك: ${order.customer_notes}` : null,
     '',
-    'Order items:',
-    ...items.map(item => `• ${item.name_en || item.name_ar || item.id}${item.variant ? ' (' + item.variant + ')' : ''} — ${item.qty} × ${formatOrderMoney(item.unit_price)} EGP = ${formatOrderMoney(Number(item.qty) * Number(item.unit_price))} EGP`),
+    '🛍️ *المنتجات المطلوبة*',
+    ...itemLines,
     '',
-    `Original subtotal: ${formatOrderMoney(order.subtotal)} EGP`,
-    Number(order.discount_amount) > 0 ? `Your discount${order.discount_code ? ' (' + order.discount_code + ')' : ''}${Number(order.discount_percent) > 0 ? ' · ' + formatOrderMoney(order.discount_percent) + '%' : ''}: −${formatOrderMoney(order.discount_amount)} EGP` : null,
-    adminAmount > 0 ? `Additional discount${order.admin_discount_code ? ' (' + order.admin_discount_code + ')' : ''}${adminPercent > 0 ? ' · ' + formatOrderMoney(adminPercent) + '%' : ''}: −${formatOrderMoney(adminAmount)} EGP` : null,
-    `Products total: ${formatOrderMoney(productAfterDiscounts)} EGP`,
-    `Shipping fee: ${formatOrderMoney(order.shipping_fee)} EGP`,
-    `Grand total: ${formatOrderMoney(grandTotal)} EGP`,
+    '💰 *تفاصيل الحساب*',
+    `• المجموع قبل الخصم: ${formatOrderMoney(order.subtotal)} ${cur}`,
+    Number(order.discount_amount) > 0 ? `• خصم الكود${order.discount_code ? ' (' + order.discount_code + ')' : ''}${Number(order.discount_percent) > 0 ? ' · ' + formatOrderMoney(order.discount_percent) + '%' : ''}: −${formatOrderMoney(order.discount_amount)} ${cur}` : null,
+    adminAmount > 0 ? `• خصم إضافي${order.admin_discount_code ? ' (' + order.admin_discount_code + ')' : ''}${adminPercent > 0 ? ' · ' + formatOrderMoney(adminPercent) + '%' : ''}: −${formatOrderMoney(adminAmount)} ${cur}` : null,
+    `• إجمالي المنتجات: ${formatOrderMoney(productAfterDiscounts)} ${cur}`,
+    `• مصاريف الشحن: ${formatOrderMoney(order.shipping_fee)} ${cur}`,
+    `• *الإجمالي النهائي: ${formatOrderMoney(grandTotal)} ${cur}*`,
+    workshopNote ? '' : null,
+    workshopNote ? '📝 *ملاحظة من الورشة*' : null,
+    workshopNote ? `• ${workshopNote}` : null,
     '',
-    'Please reply to confirm your order.',
-    order.customer_message_note ? order.customer_message_note.trim() : null
-  ].filter(line => line !== null && line !== undefined);
-  return lines.join('\n');
+    'مستنيين ردك بتأكيد الاوردر'
+  ] : [
+    `Hello ${order.customer_name}! 👋✨`,
+    `Thank you so much for ordering from *Zahra Leather Crafts* 🤎`,
+    `Here are your order details for *#${order.order_number}* to confirm before we start preparing it:`,
+    '',
+    '👤 *Customer Details*',
+    `• Name: ${order.customer_name}`,
+    `• Phone: ${order.customer_phone}`,
+    order.customer_secondary_phone ? `• Secondary phone: ${order.customer_secondary_phone}` : null,
+    `• Delivery address: ${addressLine}`,
+    order.customer_notes ? `• Notes: ${order.customer_notes}` : null,
+    '',
+    '🛍️ *Order Items*',
+    ...itemLines,
+    '',
+    '💰 *Price Summary*',
+    `• Original subtotal: ${formatOrderMoney(order.subtotal)} ${cur}`,
+    Number(order.discount_amount) > 0 ? `• Your discount${order.discount_code ? ' (' + order.discount_code + ')' : ''}${Number(order.discount_percent) > 0 ? ' · ' + formatOrderMoney(order.discount_percent) + '%' : ''}: −${formatOrderMoney(order.discount_amount)} ${cur}` : null,
+    adminAmount > 0 ? `• Extra discount${order.admin_discount_code ? ' (' + order.admin_discount_code + ')' : ''}${adminPercent > 0 ? ' · ' + formatOrderMoney(adminPercent) + '%' : ''}: −${formatOrderMoney(adminAmount)} ${cur}` : null,
+    `• Products total: ${formatOrderMoney(productAfterDiscounts)} ${cur}`,
+    `• Shipping fee: ${formatOrderMoney(order.shipping_fee)} ${cur}`,
+    `• *Grand total: ${formatOrderMoney(grandTotal)} ${cur}*`,
+    workshopNote ? '' : null,
+    workshopNote ? '📝 *Workshop Note*' : null,
+    workshopNote ? `• ${workshopNote}` : null,
+    '',
+    'Please reply to confirm your order so we can get started for you! 🤎✨'
+  ];
+  return lines.filter(line => line !== null && line !== undefined).join('\n');
 }
 
 function sendOrderConfirmationWhatsApp(id) {
   const order = allOrders.find(item => Number(item.id) === Number(id));
   if (!order || order.shipping_fee === null || order.shipping_fee === undefined) return;
+  if (order.is_custom_order && (order.custom_price === null || order.custom_price === undefined)) return;
+  const card = document.querySelector(`.order-admin-card-full[data-order-id="${Number(id)}"]`);
+  const waLang = (card && card.querySelector('[data-field="wa_lang"]')?.value) || 'ar';
   const whatsappWindow = window.open('about:blank', '_blank');
   if (!whatsappWindow) {
     showToast('Allow pop-ups to open WhatsApp confirmation.', 'error');
     return;
   }
-  saveOrderCard(id, whatsappWindow);
+  saveOrderCard(id, whatsappWindow, waLang);
 }
 
 // ==============================================================================
