@@ -29,6 +29,8 @@ document.addEventListener('DOMContentLoaded', async () => {
 
   // 4. Check pending reviews count badge
   checkPendingReviewsBadge();
+  const ordersSearchInput = document.getElementById('ordersSearchInput');
+  if (ordersSearchInput) ordersSearchInput.addEventListener('input', renderOrders);
 });
 
 // ─── LOAD PRODUCTS FROM SUPABASE ────────────────────────────────────
@@ -1114,6 +1116,11 @@ function escapeJs(str) {
 // ─── DASHBOARD SECTION SWITCHER ─────────────────────────────────────────────
 // ==============================================================================
 let currentDashboardSection = 'section-products';
+let allOrders = [];
+let currentOrderStatusFilter = 'all';
+let currentOrderSearch = '';
+let ordersLoaded = false;
+let activeOrderId = null;
 
 function switchDashboardSection(sectionId) {
   currentDashboardSection = sectionId;
@@ -1148,9 +1155,184 @@ function switchDashboardSection(sectionId) {
     loadReviews();
   } else if (sectionId === 'section-discounts' && allDiscounts.length === 0) {
     loadDiscounts();
+  } else if (sectionId === 'section-orders' && !ordersLoaded) {
+    loadOrders();
   } else if (sectionId === 'section-content' && allWebsiteContent.length === 0) {
     loadWebsiteContent();
   }
+}
+
+async function loadOrders() {
+  const loading = document.getElementById('ordersLoadingState');
+  if (loading) loading.style.display = 'flex';
+  try {
+    const { data, error } = await supabaseClient.from('orders').select('*').order('created_at', { ascending: false });
+    if (error) throw error;
+    allOrders = data || [];
+    ordersLoaded = true;
+    const badge = document.getElementById('navOrdersBadge');
+    const pending = allOrders.filter(order => order.status === 'Pending').length;
+    if (badge) { badge.textContent = pending; badge.style.display = pending ? 'inline-flex' : 'none'; }
+    renderOrders();
+  } catch (error) {
+    showToast('Could not load orders: ' + error.message, 'error');
+  } finally {
+    if (loading) loading.style.display = 'none';
+  }
+}
+
+function filterOrdersByStatus(status) {
+  currentOrderStatusFilter = status;
+  document.querySelectorAll('#orderStatusChips .chip').forEach(chip => chip.classList.toggle('active', chip.dataset.orderStatus === status));
+  renderOrders();
+}
+
+function renderOrders() {
+  const container = document.getElementById('ordersContainer');
+  if (!container) return;
+  const search = document.getElementById('ordersSearchInput');
+  currentOrderSearch = search ? search.value.trim().toLowerCase() : currentOrderSearch;
+  const filtered = allOrders.filter(order => {
+    const matchesStatus = currentOrderStatusFilter === 'all' || order.status === currentOrderStatusFilter;
+    const matchesSearch = !currentOrderSearch || [order.order_number, order.customer_name, order.customer_phone, order.customer_secondary_phone]
+      .some(value => String(value || '').toLowerCase().includes(currentOrderSearch));
+    return matchesStatus && matchesSearch;
+  });
+  const count = document.getElementById('ordersCount');
+  const empty = document.getElementById('ordersEmptyState');
+  if (count) count.textContent = `Showing ${filtered.length} of ${allOrders.length} order${allOrders.length === 1 ? '' : 's'}`;
+  if (empty) empty.style.display = filtered.length ? 'none' : 'block';
+  container.innerHTML = filtered.map(order => {
+    const grand = order.shipping_fee === null || order.shipping_fee === undefined ? null : Number(order.product_total) + Number(order.shipping_fee);
+    const items = Array.isArray(order.items) ? order.items : [];
+    return `<article class="order-admin-card">
+      <div class="order-admin-card-top"><div><strong>${escapeHtml(order.order_number)}</strong><span>${new Date(order.created_at).toLocaleString()}</span></div><span class="order-status-pill">${escapeHtml(order.status)}</span></div>
+      <div class="order-admin-card-customer"><strong>${escapeHtml(order.customer_name)}</strong><span>${escapeHtml(order.customer_phone)}</span></div>
+      <div class="order-admin-card-summary"><span>${items.length} item${items.length === 1 ? '' : 's'}</span><strong>Products: ${formatOrderMoney(order.product_total)} EGP</strong><span>Grand total: ${grand === null ? 'Awaiting shipping fee' : formatOrderMoney(grand) + ' EGP'}</span></div>
+      <button type="button" class="btn-secondary order-open-btn" onclick="openOrderModal(${Number(order.id)})">View &amp; manage order</button>
+    </article>`;
+  }).join('');
+}
+
+function formatOrderMoney(value) {
+  return (Number(value) || 0).toLocaleString(undefined, { maximumFractionDigits: 2 });
+}
+
+function openOrderModal(id) {
+  const order = allOrders.find(item => Number(item.id) === Number(id));
+  if (!order) return;
+  activeOrderId = Number(order.id);
+  document.getElementById('orderModalTitle').textContent = order.order_number;
+  document.getElementById('orderModalCreated').textContent = new Date(order.created_at).toLocaleString();
+  const items = Array.isArray(order.items) ? order.items : [];
+  const itemRows = items.map(item => `<div class="order-detail-item"><div><strong>${escapeHtml(item.name_en || item.name_ar || item.id || 'Product')}</strong>${item.variant ? `<small>Option: ${escapeHtml(item.variant)}</small>` : ''}${item.custom_note ? `<small>Note: ${escapeHtml(item.custom_note)}</small>` : ''}</div><span>${Number(item.qty) || 0} × ${formatOrderMoney(item.unit_price)} EGP</span></div>`).join('');
+  const shippingIsSaved = order.shipping_fee !== null && order.shipping_fee !== undefined;
+  const grand = shippingIsSaved ? Number(order.product_total) + Number(order.shipping_fee) : null;
+  const body = document.getElementById('orderModalBody');
+  body.innerHTML = `<input type="hidden" id="editOrderId" value="${Number(order.id)}" />
+    <section class="order-detail-section"><h4>Customer information</h4><div class="order-edit-grid">
+      <label>Name<input class="form-input" id="editCustomerName" required value="${escapeHtml(order.customer_name || '')}" /></label>
+      <label>Phone<input class="form-input" id="editCustomerPhone" required value="${escapeHtml(order.customer_phone || '')}" /></label>
+      <label>Secondary phone<input class="form-input" id="editCustomerSecondaryPhone" value="${escapeHtml(order.customer_secondary_phone || '')}" /></label>
+      <label>City<input class="form-input" id="editCustomerCity" value="${escapeHtml(order.customer_city || '')}" /></label>
+      <label class="order-edit-full">Delivery address<textarea class="form-input" id="editCustomerAddress" required rows="3">${escapeHtml(order.customer_address || '')}</textarea></label>
+      <label class="order-edit-full">Customer notes<textarea class="form-input" id="editCustomerNotes" rows="3">${escapeHtml(order.customer_notes || '')}</textarea></label>
+    </div></section>
+    <section class="order-detail-section"><h4>Order items</h4>${itemRows || '<p>No item details.</p>'}</section>
+    <section class="order-detail-section"><h4>Pricing</h4><div class="order-pricing-row"><span>Original subtotal</span><strong>${formatOrderMoney(order.subtotal)} EGP</strong></div>
+      <div class="order-pricing-row"><span>Discount${order.discount_code ? ` (${escapeHtml(order.discount_code)})` : ''}</span><strong>−${formatOrderMoney(order.discount_amount)} EGP</strong></div>
+      <div class="order-pricing-row"><span>Product total</span><strong>${formatOrderMoney(order.product_total)} EGP</strong></div>
+      <label class="order-shipping-field">Shipping fee (EGP)<input class="form-input" id="editShippingFee" type="number" min="0" step="0.01" placeholder="Enter fee; leave blank if not set" value="${shippingIsSaved ? escapeHtml(String(order.shipping_fee)) : ''}" /></label>
+      <div class="order-pricing-row order-grand-total"><span>Grand total</span><strong id="orderGrandTotal">${grand === null ? 'Set shipping fee to calculate' : formatOrderMoney(grand) + ' EGP'}</strong></div>
+    </section>
+    <section class="order-detail-section"><h4>Order status</h4><select class="form-input" id="editOrderStatus">${['Pending', 'Accepted & In Progress', 'Being Shipped', 'Done', 'Cancelled'].map(status => `<option value="${status}" ${order.status === status ? 'selected' : ''}>${status}</option>`).join('')}</select></section>
+    <section class="order-detail-section"><h4>Private internal note</h4><textarea class="form-input" id="editInternalNote" rows="4" placeholder="Private reminder for the admin">${escapeHtml(order.internal_note || '')}</textarea></section>
+    <div class="order-wa-action" id="orderWhatsAppAction" style="${shippingIsSaved ? '' : 'display:none'}"><button type="button" class="btn-add-primary" onclick="sendOrderConfirmationWhatsApp(${Number(order.id)})">Send Confirmation to Customer via WhatsApp</button><small>Available after the shipping fee has been saved, including zero.</small></div>`;
+  const shippingInput = document.getElementById('editShippingFee');
+  shippingInput.addEventListener('input', () => {
+    const totalEl = document.getElementById('orderGrandTotal');
+    totalEl.textContent = shippingInput.value === '' ? 'Set shipping fee to calculate' : formatOrderMoney(Number(order.product_total) + Number(shippingInput.value)) + ' EGP';
+  });
+  document.getElementById('orderDetailModal').classList.add('open');
+}
+
+function closeOrderModal() {
+  const modal = document.getElementById('orderDetailModal');
+  if (modal) modal.classList.remove('open');
+}
+
+async function saveOrderEdits(event) {
+  event.preventDefault();
+  const id = Number(document.getElementById('editOrderId').value);
+  const shippingValue = document.getElementById('editShippingFee').value;
+  const shippingFee = shippingValue === '' ? null : Number(shippingValue);
+  if (shippingFee !== null && (!Number.isFinite(shippingFee) || shippingFee < 0)) {
+    showToast('Shipping fee must be zero or greater.', 'error');
+    return;
+  }
+  const button = document.getElementById('saveOrderBtn');
+  button.disabled = true;
+  button.textContent = 'Saving…';
+  const updates = {
+    customer_name: document.getElementById('editCustomerName').value.trim(),
+    customer_phone: document.getElementById('editCustomerPhone').value.trim(),
+    customer_secondary_phone: document.getElementById('editCustomerSecondaryPhone').value.trim() || null,
+    customer_city: document.getElementById('editCustomerCity').value.trim() || null,
+    customer_address: document.getElementById('editCustomerAddress').value.trim(),
+    customer_notes: document.getElementById('editCustomerNotes').value.trim() || null,
+    shipping_fee: shippingFee,
+    internal_note: document.getElementById('editInternalNote').value,
+    status: document.getElementById('editOrderStatus').value,
+    updated_at: new Date().toISOString()
+  };
+  try {
+    const { error } = await supabaseClient.from('orders').update(updates).eq('id', id);
+    if (error) throw error;
+    const index = allOrders.findIndex(order => Number(order.id) === id);
+    if (index !== -1) allOrders[index] = { ...allOrders[index], ...updates };
+    const pendingBadge = document.getElementById('navOrdersBadge');
+    const pendingOrders = allOrders.filter(order => order.status === 'Pending').length;
+    if (pendingBadge) { pendingBadge.textContent = pendingOrders; pendingBadge.style.display = pendingOrders ? 'inline-flex' : 'none'; }
+    renderOrders();
+    showToast('Order updated successfully.', 'success');
+    openOrderModal(id);
+  } catch (error) {
+    showToast('Could not save order: ' + error.message, 'error');
+  } finally {
+    button.disabled = false;
+    button.textContent = 'Save order';
+  }
+}
+
+function normalizeEgyptianWhatsAppPhone(phone) {
+  const raw = String(phone || '').trim();
+  let digits = raw.replace(/\D/g, '');
+  if (raw.startsWith('+')) return digits;
+  if (digits.startsWith('00')) digits = digits.slice(2);
+  if (digits.startsWith('01')) digits = '20' + digits.slice(1);
+  else if (digits.startsWith('0')) digits = '20' + digits.slice(1);
+  else if (digits.length === 10 && digits.startsWith('1')) digits = '20' + digits;
+  return digits;
+}
+
+function sendOrderConfirmationWhatsApp(id) {
+  const order = allOrders.find(item => Number(item.id) === Number(id));
+  if (!order || order.shipping_fee === null || order.shipping_fee === undefined) return;
+  const phone = normalizeEgyptianWhatsAppPhone(order.customer_phone);
+  const items = Array.isArray(order.items) ? order.items : [];
+  const lines = [
+    `Hello ${order.customer_name}, please confirm your order ${order.order_number}.`,
+    `Delivery address: ${order.customer_address}${order.customer_city ? ', ' + order.customer_city : ''}`,
+    '', 'Order items:',
+    ...items.map(item => `• ${item.name_en || item.name_ar || item.id}${item.variant ? ' (' + item.variant + ')' : ''} × ${item.qty} — ${formatOrderMoney(Number(item.unit_price) * Number(item.qty))} EGP`),
+    `Product subtotal: ${formatOrderMoney(order.subtotal)} EGP`,
+    order.discount_amount > 0 ? `Discount${order.discount_code ? ' (' + order.discount_code + ')' : ''}: −${formatOrderMoney(order.discount_amount)} EGP` : '',
+    `Products after discount: ${formatOrderMoney(order.product_total)} EGP`,
+    `Shipping: ${formatOrderMoney(order.shipping_fee)} EGP`,
+    `Grand total: ${formatOrderMoney(Number(order.product_total) + Number(order.shipping_fee))} EGP`,
+    '', 'Please reply to confirm your order.'
+  ].filter(Boolean);
+  window.open(`https://wa.me/${phone}?text=${encodeURIComponent(lines.join('\n'))}`, '_blank', 'noopener,noreferrer');
 }
 
 // ==============================================================================
