@@ -296,6 +296,10 @@
    Breakpoints: Tablets & Medium Desktops (max-width: 992px)
    ========================================================================== */
 @media (max-width: 992px) {
+  .desktop-admin-link {
+    display: none;
+  }
+
   .header-inner {
     justify-content: center;
     --header-gap: 12px;
