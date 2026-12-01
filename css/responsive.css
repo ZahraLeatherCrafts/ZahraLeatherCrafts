@@ -356,6 +356,11 @@
     gap: 36px;
   }
 
+  .product-detail-grid > *,
+  .product-gallery-wrap {
+    min-width: 0;
+  }
+
   .product-gallery-wrap {
     position: relative;
     top: 0;
@@ -375,6 +380,16 @@
    Breakpoints: Mobile Phones (max-width: 640px)
    ========================================================================== */
 @media (max-width: 640px) {
+  /* Keep uploaded photos fully visible in the mobile gallery and limit the
+     square frame so it does not dominate the phone viewport. */
+  .product-main-image {
+    max-height: 58svh;
+  }
+
+  .product-main-image img {
+    object-fit: contain;
+  }
+
   .announcement-bar {
     padding: 6px 4px;
     overflow: hidden;
