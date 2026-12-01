@@ -1,0 +1,1932 @@
+/**
+ * Zahra Leather Crafts — Mobile-First Admin Dashboard Logic
+ * Full CRUD with Photo Gallery Management, Visibility, & Discounts
+ */
+
+// Global State
+let allProducts = [];
+let currentCategory = 'all';
+let currentSearch = '';
+let editingProductId = null; // null = adding new, string = editing existing
+let currentPhotos = [];      // Array of photo URLs/paths for currently edited product
+let colorVariantNames = [];
+let colorVariantEntries = [];
+let photoColorAssignments = {};
+let colorVariantMains = {};
+let isCustomIdEnabled = false;
+
+// ─── INITIALIZATION ─────────────────────────────────────────────────
+document.addEventListener('DOMContentLoaded', async () => {
+  // 1. Authenticate user
+  const session = await guardDashboard();
+  if (!session) return;
+
+  // 2. Fetch and render products
+  await loadProducts();
+
+  // 3. Bind search & UI events
+  bindSearchEvents();
+
+  // 4. Check pending reviews count badge
+  checkPendingReviewsBadge();
+});
+
+// ─── LOAD PRODUCTS FROM SUPABASE ────────────────────────────────────
+async function loadProducts() {
+  showLoading(true);
+
+  try {
+    const { data, error } = await supabaseClient
+      .from('products')
+      .select('*')
+      .order('sort_order', { ascending: true });
+
+    if (error) {
+      showToast('Error loading products: ' + error.message, 'error');
+      showLoading(false);
+      return;
+    }
+
+    allProducts = data || [];
+    updateCategoryCounts();
+    applyFiltersAndRender();
+  } catch (err) {
+    showToast('Connection error: ' + err.message, 'error');
+  } finally {
+    showLoading(false);
+  }
+}
+
+// ─── FILTER & RENDER CARDS ──────────────────────────────────────────
+function applyFiltersAndRender() {
+  const container = document.getElementById('productsContainer');
+  const emptyState = document.getElementById('emptyState');
+  const resultsCount = document.getElementById('resultsCount');
+
+  let filtered = allProducts;
+
+  // Filter by category
+  if (currentCategory === 'featured') {
+    filtered = filtered.filter(p => !!p.is_featured);
+  } else if (currentCategory === 'hidden') {
+    filtered = filtered.filter(p => p.is_visible === false);
+  } else if (currentCategory !== 'all') {
+    filtered = filtered.filter(p => {
+      if (p.category === currentCategory) return true;
+      if (Array.isArray(p.additional_categories) && p.additional_categories.includes(currentCategory)) {
+        return true;
+      }
+      return false;
+    });
+  }
+
+  // Filter by search query
+  if (currentSearch.trim()) {
+    const q = currentSearch.toLowerCase().trim();
+    filtered = filtered.filter(p =>
+      (p.name_en && p.name_en.toLowerCase().includes(q)) ||
+      (p.name_ar && p.name_ar.includes(q)) ||
+      (p.category && p.category.toLowerCase().includes(q)) ||
+      (p.id && p.id.toLowerCase().includes(q))
+    );
+  }
+
+  // Update counts
+  resultsCount.textContent = `Showing ${filtered.length} of ${allProducts.length} product${allProducts.length === 1 ? '' : 's'}`;
+
+  // Handle empty state
+  if (filtered.length === 0) {
+    container.innerHTML = '';
+    emptyState.style.display = 'block';
+    return;
+  }
+
+  emptyState.style.display = 'none';
+
+  // Render cards
+  container.innerHTML = filtered.map(product => renderProductCard(product)).join('');
+}
+
+// ─── RENDER SINGLE PRODUCT CARD (MOBILE-OPTIMIZED) ──────────────────
+function renderProductCard(p) {
+  const imgSrc = resolveImageUrl(p.image);
+  const priceDisplay = p.price ? Number(p.price).toLocaleString() : '—';
+  const categoryLabel = p.category || 'other';
+  const isVisible = p.is_visible !== false;
+  const hasDiscount = p.old_price && Number(p.old_price) > Number(p.price);
+
+  return `
+    <div class="product-card ${!isVisible ? 'is-hidden-card' : ''}" data-id="${escapeHtml(p.id)}">
+      <div class="card-top">
+        <div class="card-thumb-container">
+          <img
+            src="${escapeHtml(imgSrc)}"
+            alt="${escapeHtml(p.name_en || '')}"
+            class="card-thumb-img"
+            loading="lazy"
+            onerror="this.onerror=null; this.src='data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 width=%2290%22 height=%2290%22 viewBox=%220 0 90 90%22><rect width=%2290%22 height=%2290%22 fill=%22%23f3ece4%22/><text x=%2250%25%22 y=%2255%25%22 font-size=%2232%22 text-anchor=%22middle%22 dominant-baseline=%22middle%22>🧳</text></svg>'"
+          />
+          <span class="card-category-badge cat-${escapeHtml(categoryLabel)}">${escapeHtml(categoryLabel)}</span>
+        </div>
+
+        <div class="card-main-info">
+          <div class="card-titles">
+            <h3 class="card-name-en">${escapeHtml(p.name_en || 'Untitled Product')}</h3>
+            <div class="card-name-ar" dir="rtl">${escapeHtml(p.name_ar || '')}</div>
+          </div>
+
+          <div class="card-pricing-row">
+            <div class="card-price-group">
+              <span class="card-price-value">${priceDisplay} <span class="currency">EGP</span></span>
+              ${hasDiscount ? `
+                <span class="old-price-crossed"><span class="old-price-num">${Number(p.old_price).toLocaleString()}</span> EGP</span>
+                <span class="discount-pill">-${Math.round((1 - p.price / p.old_price) * 100)}%</span>
+                ${p.show_discount_badge === false ? '<span style="font-size:10px; color:#8c786a; margin-inline-start:4px; font-weight:600;" title="Badge hidden on main website">(badge off on site)</span>' : ''}
+              ` : ''}
+            </div>
+
+            <div class="card-mini-badges">
+              ${!isVisible ? '<span class="status-badge hidden" title="Hidden from customer store">🚫 Hidden</span>' : ''}
+              ${p.is_featured ? '<span class="status-badge featured" title="Featured on homepage">⭐ Featured</span>' : ''}
+              ${p.is_customizable ? '<span class="status-badge custom" title="Customizable">✏️ Custom</span>' : ''}
+            </div>
+          </div>
+
+          <div class="card-meta-line">
+            <span class="card-id-pill">${escapeHtml(p.id)}</span>
+            ${p.sort_order !== undefined ? `<span class="card-order">Order: ${p.sort_order}</span>` : ''}
+          </div>
+        </div>
+      </div>
+
+      <div class="card-actions-bar">
+        <!-- Edit Button -->
+        <button class="btn-edit-product" onclick="openEditModal('${escapeHtml(p.id)}')">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"></path>
+            <path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"></path>
+          </svg>
+          <span>Edit</span>
+        </button>
+
+        <!-- Quick Visibility Toggle (Show / Hide on Store) -->
+        <button
+          class="btn-toggle-action ${isVisible ? 'active-vis' : 'inactive-vis'}"
+          onclick="quickToggleVisibility('${escapeHtml(p.id)}', ${isVisible})"
+          title="${isVisible ? 'Visible in store — click to hide' : 'Hidden from store — click to show'}"
+          aria-label="Toggle Visibility"
+        >
+          ${isVisible ? '👁️' : '🚫'}
+        </button>
+
+        <!-- Quick Feature Toggle (⭐) -->
+        <button
+          class="btn-toggle-action ${p.is_featured ? 'active-star' : ''}"
+          onclick="quickToggleFeatured('${escapeHtml(p.id)}', ${!p.is_featured})"
+          title="${p.is_featured ? 'Featured on home — click to unfeature' : 'Click to feature on homepage'}"
+          aria-label="Toggle Featured"
+        >
+          ⭐
+        </button>
+
+        <!-- View on Website Button -->
+        <a
+          href="../product.html?id=${encodeURIComponent(p.id)}"
+          target="_blank"
+          rel="noopener"
+          class="btn-view-site"
+          title="Open product on live website"
+          aria-label="View on site"
+        >
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"></path>
+            <polyline points="15 3 21 3 21 9"></polyline>
+            <line x1="10" y1="14" x2="21" y2="3"></line>
+          </svg>
+        </a>
+
+        <!-- Delete Button -->
+        <button
+          class="btn-delete-product"
+          onclick="confirmDeleteProduct('${escapeHtml(p.id)}', '${escapeJs(p.name_en || '')}')"
+          title="Delete product"
+          aria-label="Delete Product"
+        >
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <polyline points="3 6 5 6 21 6"></polyline>
+            <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path>
+          </svg>
+        </button>
+      </div>
+    </div>
+  `;
+}
+
+// ─── QUICK TOGGLE VISIBILITY (SHOW / HIDE ON SITE) ───────────────────
+async function quickToggleVisibility(productId, isCurrentlyVisible) {
+  const newVisibility = !isCurrentlyVisible;
+  const product = allProducts.find(p => p.id === productId);
+  if (product) product.is_visible = newVisibility;
+  applyFiltersAndRender();
+  updateCategoryCounts();
+
+  const { error } = await supabaseClient
+    .from('products')
+    .update({ is_visible: newVisibility })
+    .eq('id', productId);
+
+  if (error) {
+    if (product) product.is_visible = isCurrentlyVisible;
+    applyFiltersAndRender();
+    updateCategoryCounts();
+
+    if (error.message.includes('column') && error.message.includes('is_visible')) {
+      showToast('⚠️ Please run SQL: ALTER TABLE products ADD COLUMN is_visible BOOLEAN DEFAULT true;', 'error');
+    } else {
+      showToast('Failed to update visibility: ' + error.message, 'error');
+    }
+    return;
+  }
+
+  showToast(newVisibility ? '👁️ Product visible in store' : '🚫 Product hidden from store', 'success');
+}
+
+// ─── QUICK TOGGLE FEATURED ON CARD ──────────────────────────────────
+async function quickToggleFeatured(productId, newValue) {
+  // Optimistic UI update
+  const product = allProducts.find(p => p.id === productId);
+  if (product) product.is_featured = newValue;
+  applyFiltersAndRender();
+  updateCategoryCounts();
+
+  const { error } = await supabaseClient
+    .from('products')
+    .update({ is_featured: newValue })
+    .eq('id', productId);
+
+  if (error) {
+    // Rollback on failure
+    if (product) product.is_featured = !newValue;
+    applyFiltersAndRender();
+    updateCategoryCounts();
+    showToast('Failed to update featured status: ' + error.message, 'error');
+    return;
+  }
+
+  showToast(newValue ? '⭐ Added to Featured products' : 'Removed from Featured', 'success');
+}
+
+// ─── DELETE PRODUCT ─────────────────────────────────────────────────
+async function confirmDeleteProduct(productId, productName) {
+  const label = productName || productId;
+  const proceed = confirm(`Delete "${label}"?\n\nThis will permanently remove the product from your store.`);
+  if (!proceed) return;
+
+  const { error } = await supabaseClient
+    .from('products')
+    .delete()
+    .eq('id', productId);
+
+  if (error) {
+    showToast('Failed to delete product: ' + error.message, 'error');
+    return;
+  }
+
+  allProducts = allProducts.filter(p => p.id !== productId);
+  updateCategoryCounts();
+  applyFiltersAndRender();
+  showToast(`"${label}" deleted successfully.`, 'success');
+}
+
+// ─── CATEGORY FILTER CHIPS ──────────────────────────────────────────
+function filterByCategory(cat) {
+  currentCategory = cat;
+
+  // Update active chip styling
+  document.querySelectorAll('.filter-chips .chip').forEach(btn => {
+    btn.classList.toggle('active', btn.dataset.category === cat);
+  });
+
+  applyFiltersAndRender();
+}
+
+function updateCategoryCounts() {
+  document.getElementById('countAll').textContent = allProducts.length;
+  document.getElementById('countFeatured').textContent = allProducts.filter(p => p.is_featured).length;
+  const countHiddenEl = document.getElementById('countHidden');
+  if (countHiddenEl) {
+    countHiddenEl.textContent = allProducts.filter(p => p.is_visible === false).length;
+  }
+}
+
+// ─── SEARCH HANDLERS ────────────────────────────────────────────────
+function bindSearchEvents() {
+  const searchInput = document.getElementById('searchInput');
+  const clearBtn = document.getElementById('clearSearchBtn');
+
+  if (searchInput) {
+    searchInput.addEventListener('input', (e) => {
+      currentSearch = e.target.value;
+      if (clearBtn) clearBtn.style.display = currentSearch ? 'block' : 'none';
+      applyFiltersAndRender();
+    });
+  }
+
+  const reviewsSearch = document.getElementById('reviewsSearchInput');
+  if (reviewsSearch) {
+    reviewsSearch.addEventListener('input', (e) => {
+      currentReviewSearch = e.target.value.trim();
+      renderReviews();
+    });
+  }
+
+  const discountsSearch = document.getElementById('discountsSearchInput');
+  if (discountsSearch) {
+    discountsSearch.addEventListener('input', () => {
+      renderDiscounts();
+    });
+  }
+}
+
+function clearSearch() {
+  const searchInput = document.getElementById('searchInput');
+  searchInput.value = '';
+  currentSearch = '';
+  document.getElementById('clearSearchBtn').style.display = 'none';
+  currentCategory = 'all';
+  filterByCategory('all');
+}
+
+// ─── DISCOUNT PRICE & BIDIRECTIONAL CALCULATOR IN FORM ──────────────────
+let lastDiscountInputSource = 'percent';
+
+function toggleDiscountField() {
+  const isChecked = document.getElementById('formHasDiscount').checked;
+  const inputRow = document.getElementById('discountInputRow');
+  const discountPriceInput = document.getElementById('formDiscountPrice');
+  const percentInput = document.getElementById('formDiscountPercent');
+  const summaryEl = document.getElementById('discountCalcSummary');
+
+  inputRow.style.display = isChecked ? 'block' : 'none';
+  if (isChecked) {
+    if (percentInput.value) {
+      syncDiscountInputs('percent');
+    } else if (discountPriceInput.value) {
+      syncDiscountInputs('price');
+    } else {
+      discountPriceInput.focus();
+      if (summaryEl) summaryEl.style.display = 'none';
+    }
+  } else {
+    discountPriceInput.value = '';
+    percentInput.value = '';
+    if (summaryEl) summaryEl.style.display = 'none';
+  }
+}
+
+function onDiscountPriceInput() {
+  lastDiscountInputSource = 'price';
+  syncDiscountInputs('price');
+}
+
+function onDiscountPercentInput() {
+  lastDiscountInputSource = 'percent';
+  syncDiscountInputs('percent');
+}
+
+function syncDiscountInputs(changedField) {
+  const basePriceInput = document.getElementById('formPrice');
+  const discountPriceInput = document.getElementById('formDiscountPrice');
+  const percentInput = document.getElementById('formDiscountPercent');
+  const summaryEl = document.getElementById('discountCalcSummary');
+
+  if (!basePriceInput || !discountPriceInput || !percentInput || !summaryEl) return;
+
+  const basePrice = parseFloat(basePriceInput.value) || 0;
+  const discountPrice = parseFloat(discountPriceInput.value) || 0;
+  const percent = parseFloat(percentInput.value) || 0;
+
+  if (basePrice <= 0) {
+    summaryEl.style.display = 'block';
+    summaryEl.innerHTML = '⚠️ <strong>Please enter the Original / Regular Price first</strong> in the field above.';
+    return;
+  }
+
+  if (changedField === 'percent') {
+    if (percent > 0 && percent < 100) {
+      const calculatedSellingPrice = Math.round(basePrice * (1 - percent / 100));
+      discountPriceInput.value = calculatedSellingPrice;
+      const savings = basePrice - calculatedSellingPrice;
+      summaryEl.style.display = 'block';
+      summaryEl.innerHTML = `🏷️ <strong>${percent}% Discount:</strong> Customer pays <strong>${calculatedSellingPrice.toLocaleString()} EGP</strong> (Original <strong>${basePrice.toLocaleString()} EGP</strong> crossed out, saves <strong>${savings.toLocaleString()} EGP</strong>).`;
+    } else if (percent >= 100) {
+      summaryEl.style.display = 'block';
+      summaryEl.innerHTML = '⚠️ Discount percentage must be less than 100%.';
+    } else {
+      discountPriceInput.value = '';
+      summaryEl.style.display = 'none';
+    }
+  } else if (changedField === 'price') {
+    if (discountPrice > 0 && discountPrice < basePrice) {
+      const calculatedPercent = Math.round(((basePrice - discountPrice) / basePrice) * 100);
+      percentInput.value = calculatedPercent;
+      const savings = basePrice - discountPrice;
+      summaryEl.style.display = 'block';
+      summaryEl.innerHTML = `🏷️ <strong>${calculatedPercent}% Discount:</strong> Customer pays <strong>${discountPrice.toLocaleString()} EGP</strong> (Original <strong>${basePrice.toLocaleString()} EGP</strong> crossed out, saves <strong>${savings.toLocaleString()} EGP</strong>).`;
+    } else if (discountPrice >= basePrice) {
+      percentInput.value = '';
+      summaryEl.style.display = 'block';
+      summaryEl.innerHTML = `⚠️ Selling price after discount (<strong>${discountPrice.toLocaleString()} EGP</strong>) must be less than regular price (<strong>${basePrice.toLocaleString()} EGP</strong>).`;
+    } else {
+      percentInput.value = '';
+      summaryEl.style.display = 'none';
+    }
+  }
+}
+
+// ─── EXTRA CATEGORY PILLS SELECTOR ──────────────────────────────────
+function toggleExtraCategoryPill(btn) {
+  btn.classList.toggle('selected');
+}
+
+function getSelectedExtraCategories() {
+  const selected = [];
+  document.querySelectorAll('#extraCategoriesSelector .cat-pill.selected').forEach(btn => {
+    selected.push(btn.dataset.cat);
+  });
+  return selected;
+}
+
+function setExtraCategoriesPills(categoriesArray) {
+  const list = Array.isArray(categoriesArray) ? categoriesArray : [];
+  document.querySelectorAll('#extraCategoriesSelector .cat-pill').forEach(btn => {
+    btn.classList.toggle('selected', list.includes(btn.dataset.cat));
+  });
+}
+
+// ─── ADD / EDIT MODAL OPEN & CLOSE ──────────────────────────────────
+function openAddModal() {
+  editingProductId = null;
+  currentPhotos = [];
+  colorVariantNames = [];
+  colorVariantEntries = [];
+  photoColorAssignments = {};
+  colorVariantMains = {};
+  isCustomIdEnabled = false;
+
+  document.getElementById('modalTitle').textContent = 'Add New Product';
+  document.getElementById('modalSubtitle').textContent = 'Fill in details & photos for the new product';
+  document.getElementById('saveBtnText').textContent = 'Add Product';
+  document.getElementById('saveHeaderBtn').textContent = 'Save';
+
+  // Reset form fields
+  document.getElementById('productForm').reset();
+  document.getElementById('formIsVisible').checked = true;
+  document.getElementById('formIsCustomizable').checked = true;
+  document.getElementById('formIsFeatured').checked = false;
+  document.getElementById('formIsOutOfStock').checked = false;
+  document.getElementById('formHasColorVariants').checked = false;
+  document.getElementById('colorVariantsOptions').hidden = true;
+  renderColorVariantsList();
+  document.getElementById('formSortOrder').value = (allProducts.length + 1) * 10;
+
+  // Reset discount fields
+  document.getElementById('formHasDiscount').checked = false;
+  document.getElementById('discountInputRow').style.display = 'none';
+  document.getElementById('formDiscountPrice').value = '';
+  document.getElementById('formDiscountPercent').value = '';
+  const addSummary = document.getElementById('discountCalcSummary');
+  if (addSummary) addSummary.style.display = 'none';
+  document.getElementById('formShowDiscountBadge').checked = true;
+
+  // Reset extra category pills
+  setExtraCategoriesPills([]);
+
+  // Auto-generate ID
+  generateNewProductId();
+  renderPhotosGrid();
+
+  // Reset to first tab
+  switchTab('tab-photos');
+
+  // Open modal
+  openModalUI();
+}
+
+function openEditModal(productId) {
+  const product = allProducts.find(p => p.id === productId);
+  if (!product) return;
+
+  editingProductId = productId;
+  isCustomIdEnabled = false;
+
+  document.getElementById('modalTitle').textContent = 'Edit Product';
+  document.getElementById('modalSubtitle').textContent = product.name_en || productId;
+  document.getElementById('saveBtnText').textContent = 'Save Changes';
+  document.getElementById('saveHeaderBtn').textContent = 'Save';
+
+  // Prepare photos array
+  currentPhotos = [];
+  if (product.image) currentPhotos.push(product.image);
+  if (Array.isArray(product.gallery)) {
+    product.gallery.forEach(img => {
+      if (img && !currentPhotos.includes(img)) {
+        currentPhotos.push(img);
+      }
+    });
+  }
+  const savedVariants = product.color_variants || product.colorVariants || {};
+  colorVariantEntries = Object.keys(savedVariants).filter(Boolean).map(color => {
+    const value = savedVariants[color];
+    return { name: color, hex: value && !Array.isArray(value) ? (value.hex || '#6b3f27') : '#6b3f27', photos: Array.isArray(value) ? value : (value.photos || []), main: value && !Array.isArray(value) ? value.main : '' };
+  });
+  colorVariantNames = colorVariantEntries.map(v => v.name);
+  photoColorAssignments = {};
+  colorVariantMains = {};
+  colorVariantEntries.forEach(entry => { entry.photos.forEach(url => { photoColorAssignments[url] = entry.name; }); colorVariantMains[entry.name] = entry.main || entry.photos[0] || ''; });
+  document.getElementById('formHasColorVariants').checked = colorVariantNames.length > 0;
+  document.getElementById('colorVariantsOptions').hidden = colorVariantNames.length === 0;
+  renderColorVariantsList();
+
+  // Populate identity
+  document.getElementById('formProductId').value = product.id || '';
+  document.getElementById('formProductId').readOnly = true;
+  document.getElementById('toggleCustomIdBtn').style.display = 'none'; // Permanent ID for existing
+  document.getElementById('idHelpText').textContent = 'Product ID is permanent for existing items.';
+
+  // Populate names, category, sort order
+  document.getElementById('formNameEn').value = product.name_en || '';
+  document.getElementById('formNameAr').value = product.name_ar || '';
+  document.getElementById('formCategory').value = product.category || 'bags';
+  document.getElementById('formSortOrder').value = product.sort_order ?? 10;
+
+  // Discount & Price handling:
+  // If product has a discount:
+  // - Base / Regular Price (formPrice) = product.old_price (e.g. 2500)
+  // - Current Selling Price after discount (formDiscountPrice) = product.price (e.g. 1650)
+  // If product has NO discount:
+  // - Base / Regular Price (formPrice) = product.price (e.g. 1650)
+  if (product.old_price && Number(product.old_price) > Number(product.price)) {
+    document.getElementById('formPrice').value = product.old_price;
+    document.getElementById('formHasDiscount').checked = true;
+    document.getElementById('discountInputRow').style.display = 'block';
+    document.getElementById('formDiscountPrice').value = product.price;
+    document.getElementById('formShowDiscountBadge').checked = product.show_discount_badge !== false;
+    syncDiscountInputs('price');
+  } else {
+    document.getElementById('formPrice').value = product.price || '';
+    document.getElementById('formHasDiscount').checked = false;
+    document.getElementById('discountInputRow').style.display = 'none';
+    document.getElementById('formDiscountPrice').value = '';
+    document.getElementById('formDiscountPercent').value = '';
+    const editSummary = document.getElementById('discountCalcSummary');
+    if (editSummary) editSummary.style.display = 'none';
+    document.getElementById('formShowDiscountBadge').checked = true;
+  }
+
+  // Extra categories pills
+  setExtraCategoriesPills(product.additional_categories);
+
+  // Visibility, Featured, Customizable switches
+  document.getElementById('formIsVisible').checked = product.is_visible !== false;
+  document.getElementById('formIsFeatured').checked = !!product.is_featured;
+  document.getElementById('formIsCustomizable').checked = !!product.is_customizable;
+  document.getElementById('formIsOutOfStock').checked = !!product.is_out_of_stock;
+
+  // Descriptions & Specs
+  document.getElementById('formDescEn').value = product.description_en || '';
+  document.getElementById('formDescAr').value = product.description_ar || '';
+  document.getElementById('formDimsEn').value = product.dimensions_en || '';
+  document.getElementById('formDimsAr').value = product.dimensions_ar || '';
+  document.getElementById('formMaterialEn').value = product.material_en || '';
+  document.getElementById('formMaterialAr').value = product.material_ar || '';
+
+  renderPhotosGrid();
+
+  // Reset to first tab
+  switchTab('tab-photos');
+
+  // Open modal
+  openModalUI();
+}
+
+function openModalUI() {
+  document.getElementById('modalBackdrop').classList.add('open');
+  document.body.classList.add('modal-open');
+}
+
+function closeModal() {
+  document.getElementById('modalBackdrop').classList.remove('open');
+  document.body.classList.remove('modal-open');
+  editingProductId = null;
+  currentPhotos = [];
+  colorVariantNames = [];
+  colorVariantEntries = [];
+  photoColorAssignments = {};
+  colorVariantMains = {};
+}
+
+function renderColorVariantsList() {
+  const list = document.getElementById('colorVariantsList');
+  if (!list) return;
+  list.innerHTML = colorVariantEntries.map((entry, index) => `<div class="color-variant-row"><span class="color-swatch-preview" style="background:${escapeHtml(entry.hex)}"></span><strong>${escapeHtml(entry.name)}</strong><button type="button" onclick="removeColorVariant(${index})" aria-label="Remove ${escapeHtml(entry.name)}">×</button></div>`).join('');
+}
+
+function addColorVariant() {
+  const nameEl = document.getElementById('newColorName');
+  const hexEl = document.getElementById('newColorValue');
+  const name = nameEl.value.trim();
+  if (!name) return showToast('Enter a color name first.', 'error');
+  if (colorVariantEntries.some(entry => entry.name.toLowerCase() === name.toLowerCase())) return showToast('This color already exists.', 'error');
+  colorVariantEntries.push({ name, hex: hexEl.value || '#6b3f27', photos: [], main: '' });
+  colorVariantNames = colorVariantEntries.map(entry => entry.name);
+  nameEl.value = '';
+  renderColorVariantsList();
+  renderPhotosGrid();
+}
+
+function removeColorVariant(index) {
+  const removed = colorVariantEntries.splice(index, 1)[0];
+  if (removed) Object.keys(photoColorAssignments).forEach(url => { if (photoColorAssignments[url] === removed.name) delete photoColorAssignments[url]; });
+  colorVariantNames = colorVariantEntries.map(entry => entry.name);
+  delete colorVariantMains[removed?.name];
+  renderColorVariantsList();
+  renderPhotosGrid();
+}
+
+function toggleColorVariants() {
+  const enabled = document.getElementById('formHasColorVariants').checked;
+  document.getElementById('colorVariantsOptions').hidden = !enabled;
+  if (enabled) { renderColorVariantsList(); renderPhotosGrid(); }
+  else { colorVariantNames = []; colorVariantEntries = []; photoColorAssignments = {}; colorVariantMains = {}; renderColorVariantsList(); renderPhotosGrid(); }
+}
+
+function setPhotoColor(index, color) {
+  const url = currentPhotos[index];
+  if (!url) return;
+  if (color) photoColorAssignments[url] = color;
+  else delete photoColorAssignments[url];
+  renderPhotosGrid();
+}
+
+function setColorMain(index) {
+  const url = currentPhotos[index];
+  const color = photoColorAssignments[url];
+  if (!color) return showToast('Assign this photo to a color first.', 'error');
+  colorVariantMains[color] = url;
+  renderPhotosGrid();
+}
+
+function buildColorVariants() {
+  const variants = {};
+  colorVariantEntries.forEach(entry => {
+    const color = entry.name;
+    const photos = currentPhotos.filter(url => photoColorAssignments[url] === color);
+    if (photos.length) variants[color] = { hex: entry.hex, photos, main: colorVariantMains[color] && photos.includes(colorVariantMains[color]) ? colorVariantMains[color] : photos[0] };
+  });
+  return variants;
+}
+
+function handleBackdropClick(event) {
+  if (event.target.id === 'modalBackdrop') {
+    closeModal();
+  }
+}
+
+// ─── TAB NAVIGATION IN MODAL ────────────────────────────────────────
+function switchTab(tabId) {
+  document.querySelectorAll('.modal-tab').forEach(tab => {
+    tab.classList.toggle('active', tab.dataset.tab === tabId);
+  });
+
+  document.querySelectorAll('.tab-pane').forEach(pane => {
+    pane.classList.toggle('active', pane.id === tabId);
+  });
+}
+
+// ─── AUTO-GENERATE PRODUCT ID ───────────────────────────────────────
+function generateNewProductId() {
+  const cat = document.getElementById('formCategory')?.value || 'item';
+  const randNum = Math.floor(100 + Math.random() * 900);
+  const newId = `prod-${cat}-${Date.now().toString().slice(-4)}${randNum}`;
+
+  const idInput = document.getElementById('formProductId');
+  idInput.value = newId;
+  idInput.readOnly = true;
+
+  const toggleBtn = document.getElementById('toggleCustomIdBtn');
+  if (toggleBtn) toggleBtn.style.display = 'inline-block';
+  document.getElementById('idHelpText').textContent = 'Auto-generated. Tap "Customize ID" to change.';
+}
+
+function toggleCustomId() {
+  const idInput = document.getElementById('formProductId');
+  isCustomIdEnabled = !isCustomIdEnabled;
+  idInput.readOnly = !isCustomIdEnabled;
+  if (isCustomIdEnabled) {
+    idInput.focus();
+    idInput.select();
+    document.getElementById('idHelpText').textContent = 'Enter your custom product ID (e.g. prod-bag-05).';
+  } else {
+    document.getElementById('idHelpText').textContent = 'Auto-generated ID.';
+  }
+}
+
+// Update ID when category changes on NEW products
+document.addEventListener('DOMContentLoaded', () => {
+  const catSelect = document.getElementById('formCategory');
+  if (catSelect) {
+    catSelect.addEventListener('change', () => {
+      if (!editingProductId && !isCustomIdEnabled) {
+        generateNewProductId();
+      }
+    });
+  }
+
+  // Re-sync discount calculator when Base Regular Price changes
+  const priceInput = document.getElementById('formPrice');
+  if (priceInput) {
+    priceInput.addEventListener('input', () => {
+      const hasDiscount = document.getElementById('formHasDiscount')?.checked;
+      if (hasDiscount) {
+        if (lastDiscountInputSource === 'percent' && document.getElementById('formDiscountPercent')?.value) {
+          syncDiscountInputs('percent');
+        } else if (document.getElementById('formDiscountPrice')?.value) {
+          syncDiscountInputs('price');
+        }
+      }
+    });
+  }
+});
+
+// ─── PHOTO GALLERY & UPLOAD LOGIC ───────────────────────────────────
+async function handlePhotoUpload(event) {
+  const files = Array.from(event.target.files);
+  if (!files || files.length === 0) return;
+
+  const progressWrap = document.getElementById('uploadProgress');
+  const progressText = document.getElementById('uploadProgressText');
+  progressWrap.style.display = 'flex';
+
+  for (let i = 0; i < files.length; i++) {
+    const file = files[i];
+    progressText.textContent = `Uploading photo ${i + 1} of ${files.length}…`;
+
+    try {
+      const ext = file.name.split('.').pop() || 'jpg';
+      const cleanFileName = `prod-${Date.now()}-${Math.random().toString(36).substring(2, 7)}.${ext}`;
+
+      const { data, error } = await supabaseClient.storage
+        .from(STORAGE_BUCKET)
+        .upload(cleanFileName, file, {
+          cacheControl: '3600',
+          upsert: true
+        });
+
+      if (error) {
+        if (error.message.includes('not found') || error.message.includes('NoSuchBucket') || error.statusCode === '404') {
+          showToast(`Storage bucket "${STORAGE_BUCKET}" not found in Supabase. Please create the public bucket in Supabase Storage.`, 'error');
+        } else {
+          showToast(`Upload failed for ${file.name}: ${error.message}`, 'error');
+        }
+        continue;
+      }
+
+      const { data: { publicUrl } } = supabaseClient.storage
+        .from(STORAGE_BUCKET)
+        .getPublicUrl(cleanFileName);
+
+      currentPhotos.push(publicUrl);
+    } catch (uploadErr) {
+      showToast('Upload error: ' + uploadErr.message, 'error');
+    }
+  }
+
+  event.target.value = '';
+  progressWrap.style.display = 'none';
+
+  renderPhotosGrid();
+  showToast(`Added ${files.length} photo${files.length > 1 ? 's' : ''}!`, 'success');
+}
+
+function addManualImageUrl() {
+  const input = document.getElementById('formManualImage');
+  const val = input.value.trim();
+  if (!val) {
+    showToast('Please enter an image path or URL.', 'error');
+    return;
+  }
+
+  currentPhotos.push(val);
+  input.value = '';
+  renderPhotosGrid();
+  showToast('Photo added!', 'success');
+}
+
+function setMainPhoto(index) {
+  if (index <= 0 || index >= currentPhotos.length) return;
+  const [selected] = currentPhotos.splice(index, 1);
+  currentPhotos.unshift(selected); // Put at index 0 as main
+  renderPhotosGrid();
+  showToast('Set as main cover photo ⭐', 'success');
+}
+
+function removePhoto(index) {
+  if (index < 0 || index >= currentPhotos.length) return;
+  currentPhotos.splice(index, 1);
+  renderPhotosGrid();
+}
+
+function movePhoto(index, direction) {
+  const target = index + direction;
+  if (target < 0 || target >= currentPhotos.length) return;
+  const moved = currentPhotos.splice(index, 1)[0];
+  currentPhotos.splice(target, 0, moved);
+  renderPhotosGrid();
+}
+
+function renderPhotosGrid() {
+  const grid = document.getElementById('photosGrid');
+  const countBadge = document.getElementById('photoCountBadge');
+  const countLabel = document.getElementById('photoListCount');
+
+  countBadge.textContent = currentPhotos.length;
+  countLabel.textContent = currentPhotos.length;
+
+  if (currentPhotos.length === 0) {
+    grid.innerHTML = `
+      <div class="photos-empty-hint">
+        <p>No photos added yet. Tap the button above to upload from your phone!</p>
+      </div>
+    `;
+    return;
+  }
+
+  grid.innerHTML = currentPhotos.map((url, idx) => {
+    const isMain = idx === 0;
+    const resolved = resolveImageUrl(url);
+
+    return `
+      <div class="photo-card ${isMain ? 'is-main' : ''}">
+        <div class="photo-card-img-wrap">
+          <img
+            src="${escapeHtml(resolved)}"
+            alt="Product photo ${idx + 1}"
+            class="photo-card-img"
+            onerror="this.onerror=null; this.src='data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 width=%22100%22 height=%22100%22 viewBox=%220 0 100 100%22><rect width=%22100%22 height=%22100%22 fill=%22%23f3ece4%22/><text x=%2250%25%22 y=%2255%25%22 font-size=%2228%22 text-anchor=%22middle%22 dominant-baseline=%22middle%22>📷</text></svg>'"
+          />
+          ${isMain ? '<span class="badge-main-photo">★ Main Photo</span>' : ''}
+          <button type="button" class="btn-remove-photo" onclick="removePhoto(${idx})" title="Remove photo" aria-label="Remove photo">✕</button>
+        </div>
+
+        <div class="photo-card-actions">
+          <div class="photo-order-actions" aria-label="Change photo order">
+            <button type="button" onclick="movePhoto(${idx}, -1)" ${idx === 0 ? 'disabled' : ''} title="Move photo up" aria-label="Move photo up">↑</button>
+            <button type="button" onclick="movePhoto(${idx}, 1)" ${idx === currentPhotos.length - 1 ? 'disabled' : ''} title="Move photo down" aria-label="Move photo down">↓</button>
+          </div>
+          ${!isMain ? `<button type="button" class="btn-make-main" onclick="setMainPhoto(${idx})">Set as Main</button>` : '<span class="main-label-text">Cover Image</span>'}
+          ${document.getElementById('formHasColorVariants')?.checked && colorVariantNames.length ? `<select class="photo-color-select" onchange="setPhotoColor(${idx}, this.value)" aria-label="Photo color"><option value="">Choose color</option>${colorVariantEntries.map(entry => `<option value="${escapeHtml(entry.name)}" ${photoColorAssignments[url] === entry.name ? 'selected' : ''}>${escapeHtml(entry.name)}</option>`).join('')}</select>${photoColorAssignments[url] ? `<button type="button" class="btn-make-color-main" onclick="setColorMain(${idx})">${colorVariantMains[photoColorAssignments[url]] === url ? 'Main for this color' : 'Set as color main'}</button>` : ''}` : ''}
+        </div>
+      </div>
+    `;
+  }).join('');
+}
+
+// ─── FORM SUBMIT: SAVE PRODUCT (CREATE OR UPDATE) ───────────────────
+document.addEventListener('DOMContentLoaded', () => {
+  const form = document.getElementById('productForm');
+  if (form) {
+    form.addEventListener('submit', handleFormSubmit);
+  }
+});
+
+async function handleFormSubmit(e) {
+  e.preventDefault();
+
+  const saveBtn = document.getElementById('saveBtn');
+  const saveHeaderBtn = document.getElementById('saveHeaderBtn');
+  const saveBtnText = document.getElementById('saveBtnText');
+
+  saveBtn.disabled = true;
+  saveHeaderBtn.disabled = true;
+  saveBtnText.textContent = 'Saving to Supabase…';
+
+  try {
+    // Collect values
+    const id = document.getElementById('formProductId').value.trim();
+    const name_en = document.getElementById('formNameEn').value.trim();
+    const name_ar = document.getElementById('formNameAr').value.trim();
+    const category = document.getElementById('formCategory').value;
+    const basePrice = parseInt(document.getElementById('formPrice').value) || 0;
+    const sort_order = parseInt(document.getElementById('formSortOrder').value) || 10;
+    const is_featured = document.getElementById('formIsFeatured').checked;
+    const is_customizable = document.getElementById('formIsCustomizable').checked;
+    const is_visible = document.getElementById('formIsVisible').checked;
+    const is_out_of_stock = document.getElementById('formIsOutOfStock').checked;
+    const hasColorVariants = document.getElementById('formHasColorVariants').checked;
+    const color_variants = hasColorVariants ? buildColorVariants() : {};
+
+    // Discount price & discount badge toggle
+    const hasDiscount = document.getElementById('formHasDiscount').checked;
+    const discountPriceVal = parseInt(document.getElementById('formDiscountPrice').value) || null;
+    const show_discount_badge = hasDiscount ? document.getElementById('formShowDiscountBadge').checked : false;
+
+    let price = basePrice;
+    let old_price = null;
+
+    if (hasDiscount) {
+      if (!discountPriceVal || discountPriceVal <= 0) {
+        showToast('Please enter a discounted selling price or percentage.', 'error');
+        switchTab('tab-basic');
+        return;
+      }
+      if (discountPriceVal >= basePrice) {
+        showToast('Discounted price must be less than the regular price.', 'error');
+        switchTab('tab-basic');
+        return;
+      }
+      price = discountPriceVal; // The active price customer pays
+      old_price = basePrice;     // The original regular price crossed out
+    }
+
+    // Additional categories from selected pills
+    const additional_categories = getSelectedExtraCategories();
+
+    // Photos
+    const mainImage = currentPhotos.length > 0 ? currentPhotos[0] : '';
+    const gallery = currentPhotos.length > 1 ? currentPhotos.slice(1) : [];
+
+    // Descriptions & dimensions & material (tags and custom notes removed!)
+    const description_en = document.getElementById('formDescEn').value.trim();
+    const description_ar = document.getElementById('formDescAr').value.trim();
+    const dimensions_en = document.getElementById('formDimsEn').value.trim();
+    const dimensions_ar = document.getElementById('formDimsAr').value.trim();
+    const material_en = document.getElementById('formMaterialEn').value.trim();
+    const material_ar = document.getElementById('formMaterialAr').value.trim();
+
+    if (!id) {
+      showToast('Product ID is required.', 'error');
+      switchTab('tab-basic');
+      return;
+    }
+
+    if (!name_en || !name_ar) {
+      showToast('Please provide both English and Arabic product names.', 'error');
+      switchTab('tab-basic');
+      return;
+    }
+
+    const payload = {
+      name_en,
+      name_ar,
+      category,
+      additional_categories,
+      price,
+      old_price,
+      show_discount_badge,
+      is_visible,
+      sort_order,
+      is_featured,
+      is_customizable,
+      is_out_of_stock,
+      color_variants,
+      image: mainImage,
+      gallery,
+      description_en,
+      description_ar,
+      dimensions_en,
+      dimensions_ar,
+      material_en,
+      material_ar,
+    };
+
+    let error;
+
+    if (editingProductId) {
+      // UPDATE
+      ({ error } = await supabaseClient
+        .from('products')
+        .update(payload)
+        .eq('id', editingProductId));
+    } else {
+      // INSERT
+      payload.id = id;
+      ({ error } = await supabaseClient
+        .from('products')
+        .insert(payload));
+    }
+
+    if (error) {
+      // Check if error is due to missing columns in DB
+      if (error.message.includes('old_price') || error.message.includes('is_visible') || error.message.includes('show_discount_badge') || error.message.includes('is_out_of_stock') || error.message.includes('color_variants')) {
+        // Fallback: remove those columns and save, while notifying user to run SQL
+        delete payload.old_price;
+        delete payload.is_visible;
+        delete payload.show_discount_badge;
+        delete payload.is_out_of_stock;
+        delete payload.color_variants;
+        
+        let retryError;
+        if (editingProductId) {
+          ({ error: retryError } = await supabaseClient.from('products').update(payload).eq('id', editingProductId));
+        } else {
+          ({ error: retryError } = await supabaseClient.from('products').insert(payload));
+        }
+
+        if (!retryError) {
+          showToast('Product saved without newer fields. Run database_expansion.sql in Supabase to enable all product settings.', 'warning');
+          closeModal();
+          await loadProducts();
+          return;
+        }
+      }
+
+      showToast('Save failed: ' + error.message, 'error');
+      return;
+    }
+
+    showToast(editingProductId ? 'Product updated successfully! 🎉' : 'New product created! 🎉', 'success');
+    closeModal();
+    await loadProducts();
+  } catch (err) {
+    showToast('An unexpected error occurred: ' + err.message, 'error');
+  } finally {
+    saveBtn.disabled = false;
+    saveHeaderBtn.disabled = false;
+    saveBtnText.textContent = editingProductId ? 'Save Changes' : 'Add Product';
+  }
+}
+
+// ─── UTILITIES & HELPERS ────────────────────────────────────────────
+function resolveImageUrl(img) {
+  if (!img) return '';
+  if (img.startsWith('http://') || img.startsWith('https://') || img.startsWith('data:')) {
+    return img;
+  }
+  // Local path relative to admin/ folder
+  return '../' + img.replace(/^\/+/, '');
+}
+
+function showLoading(show) {
+  const loading = document.getElementById('loadingState');
+  const container = document.getElementById('productsContainer');
+  if (loading) loading.style.display = show ? 'flex' : 'none';
+  if (container) container.style.display = show ? 'none' : 'grid';
+}
+
+function showToast(message, type = 'success') {
+  const container = document.getElementById('toastContainer');
+  if (!container) return;
+
+  const toast = document.createElement('div');
+  toast.className = `toast-item ${type}`;
+  toast.innerHTML = `
+    <span class="toast-icon">${type === 'success' ? '✅' : type === 'warning' ? '⚠️' : '❌'}</span>
+    <span class="toast-message">${escapeHtml(message)}</span>
+  `;
+
+  container.appendChild(toast);
+
+  setTimeout(() => toast.classList.add('visible'), 10);
+
+  setTimeout(() => {
+    toast.classList.remove('visible');
+    setTimeout(() => toast.remove(), 300);
+  }, 4200);
+}
+
+function escapeHtml(str) {
+  if (typeof str !== 'string') return str || '';
+  return str
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+function escapeJs(str) {
+  if (typeof str !== 'string') return str || '';
+  return str.replace(/\\/g, '\\\\').replace(/'/g, "\\'").replace(/"/g, '\\"');
+}
+
+// ==============================================================================
+// ─── DASHBOARD SECTION SWITCHER ─────────────────────────────────────────────
+// ==============================================================================
+let currentDashboardSection = 'section-products';
+
+function switchDashboardSection(sectionId) {
+  currentDashboardSection = sectionId;
+
+  document.querySelectorAll('.admin-nav-btn').forEach(btn => {
+    btn.classList.toggle('active', btn.dataset.section === sectionId);
+  });
+
+  document.querySelectorAll('.dashboard-section').forEach(sec => {
+    sec.style.display = sec.id === sectionId ? 'block' : 'none';
+  });
+
+  const fab = document.querySelector('.mobile-fab');
+  if (fab) {
+    if (sectionId === 'section-products') {
+      fab.style.display = 'flex';
+      fab.setAttribute('onclick', 'openAddModal()');
+      const label = fab.querySelector('.fab-label');
+      if (label) label.textContent = 'New Product';
+    } else if (sectionId === 'section-discounts') {
+      fab.style.display = 'flex';
+      fab.setAttribute('onclick', 'openAddDiscountModal()');
+      const label = fab.querySelector('.fab-label');
+      if (label) label.textContent = 'New Code';
+    } else {
+      fab.style.display = 'none';
+    }
+  }
+
+  // Auto-load section data if first time
+  if (sectionId === 'section-reviews' && allReviews.length === 0) {
+    loadReviews();
+  } else if (sectionId === 'section-discounts' && allDiscounts.length === 0) {
+    loadDiscounts();
+  } else if (sectionId === 'section-content' && allWebsiteContent.length === 0) {
+    loadWebsiteContent();
+  }
+}
+
+// ==============================================================================
+// ─── 1. REVIEWS MANAGEMENT LOGIC ─────────────────────────────────────────────
+// ==============================================================================
+let allReviews = [];
+let currentReviewStatusFilter = 'all';
+let currentReviewSearch = '';
+
+async function checkPendingReviewsBadge() {
+  try {
+    const { count, error } = await supabaseClient
+      .from('reviews')
+      .select('*', { count: 'exact', head: true })
+      .eq('status', 'pending');
+
+    if (!error && count !== null) {
+      const badge = document.getElementById('navPendingReviewsBadge');
+      if (badge) {
+        badge.textContent = count;
+        badge.style.display = count > 0 ? 'inline-block' : 'none';
+      }
+    }
+  } catch (e) {
+    // Silent check
+  }
+}
+
+async function loadReviews() {
+  const loading = document.getElementById('reviewsLoadingState');
+  const container = document.getElementById('reviewsContainer');
+  const empty = document.getElementById('reviewsEmptyState');
+  if (loading) loading.style.display = 'flex';
+  if (container) container.style.display = 'none';
+  if (empty) empty.style.display = 'none';
+
+  try {
+    const { data, error } = await supabaseClient
+      .from('reviews')
+      .select('*')
+      .order('created_at', { ascending: false });
+
+    if (error) {
+      if (error.message.includes('not found') || error.message.includes('relation "public.reviews" does not exist')) {
+        showToast('Reviews table not created yet. Please execute database_expansion.sql in Supabase SQL Editor.', 'warning');
+      } else {
+        showToast('Failed to load reviews: ' + error.message, 'error');
+      }
+      allReviews = [];
+    } else {
+      allReviews = data || [];
+    }
+    updateReviewCounts();
+    renderReviews();
+  } catch (err) {
+    console.error(err);
+    showToast('Error loading reviews: ' + err.message, 'error');
+  } finally {
+    if (loading) loading.style.display = 'none';
+  }
+}
+
+function updateReviewCounts() {
+  const countAll = allReviews.length;
+  const countPending = allReviews.filter(r => r.status === 'pending').length;
+  const countApproved = allReviews.filter(r => r.status === 'approved').length;
+  const countRejected = allReviews.filter(r => r.status === 'rejected').length;
+
+  const elAll = document.getElementById('countReviewsAll');
+  const elPending = document.getElementById('countReviewsPending');
+  const elApproved = document.getElementById('countReviewsApproved');
+  const elRejected = document.getElementById('countReviewsRejected');
+
+  if (elAll) elAll.textContent = countAll;
+  if (elPending) elPending.textContent = countPending;
+  if (elApproved) elApproved.textContent = countApproved;
+  if (elRejected) elRejected.textContent = countRejected;
+
+  const badge = document.getElementById('navPendingReviewsBadge');
+  if (badge) {
+    badge.textContent = countPending;
+    badge.style.display = countPending > 0 ? 'inline-block' : 'none';
+  }
+}
+
+function filterReviewsByStatus(status) {
+  currentReviewStatusFilter = status;
+  document.querySelectorAll('#reviewStatusChips .chip').forEach(btn => {
+    btn.classList.toggle('active', btn.dataset.status === status);
+  });
+  renderReviews();
+}
+
+function renderReviews() {
+  const container = document.getElementById('reviewsContainer');
+  const empty = document.getElementById('reviewsEmptyState');
+  const countEl = document.getElementById('reviewsCount');
+  if (!container) return;
+
+  let filtered = allReviews.filter(r => {
+    if (currentReviewStatusFilter !== 'all' && r.status !== currentReviewStatusFilter) return false;
+    if (currentReviewSearch) {
+      const q = currentReviewSearch.toLowerCase();
+      const n = (r.customer_name || '').toLowerCase();
+      const c = (r.comment || '').toLowerCase();
+      if (!n.includes(q) && !c.includes(q)) return false;
+    }
+    return true;
+  });
+
+  // Sort: approved items ordered by display_order ascending, then pending/rejected by created_at DESC
+  filtered.sort((a, b) => {
+    if (a.status === 'approved' && b.status === 'approved') {
+      return (a.display_order ?? 10) - (b.display_order ?? 10);
+    }
+    return new Date(b.created_at) - new Date(a.created_at);
+  });
+
+  if (countEl) {
+    countEl.textContent = `Showing ${filtered.length} of ${allReviews.length} reviews`;
+  }
+
+  if (filtered.length === 0) {
+    container.style.display = 'none';
+    if (empty) empty.style.display = 'block';
+    return;
+  }
+
+  if (empty) empty.style.display = 'none';
+  container.style.display = 'flex';
+
+  container.innerHTML = filtered.map(r => {
+    const starsHtml = Array.from({ length: 5 }, (_, i) => 
+      `<span class="${i < r.rating ? 'star-filled' : 'star-empty'}">${i < r.rating ? '★' : '☆'}</span>`
+    ).join('');
+
+    const formattedDate = new Date(r.created_at).toLocaleDateString(undefined, {
+      year: 'numeric', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit'
+    });
+
+    const isPending = r.status === 'pending';
+    const isApproved = r.status === 'approved';
+    const isRejected = r.status === 'rejected';
+    const photoVisible = r.show_image !== false;
+
+    return `
+      <div class="review-admin-card ${r.status}" id="review-card-${r.id}">
+        <div class="review-card-top">
+          <div class="review-author-group">
+            <span class="review-author-name">${escapeHtml(r.customer_name)}</span>
+            <span class="review-date-text">📅 ${formattedDate}</span>
+          </div>
+          <div style="display:flex; align-items:center; gap:8px;">
+            <div class="review-stars-wrap">${starsHtml}</div>
+            <span class="discount-status-pill ${r.status}">
+              ${isPending ? '🟡 Pending' : isApproved ? '🟢 Approved' : '🔴 Rejected'}
+            </span>
+          </div>
+        </div>
+
+        <div class="review-content-body">
+          ${r.image_url ? `
+            <div class="review-product-photo-wrap" onclick="openImagePreview('${escapeJs(r.image_url)}')">
+              <img src="${escapeHtml(r.image_url)}" alt="Customer Photo" onerror="this.src='../assets/images/placeholder-product-bag-01.jpg'" />
+              ${!photoVisible ? '<span class="photo-hidden-badge">Photo Hidden</span>' : ''}
+            </div>
+          ` : ''}
+          <div class="review-comment-text">"${escapeHtml(r.comment)}"</div>
+        </div>
+
+        <div class="review-card-footer">
+          <div class="review-order-controls">
+            <span>Display Order:</span>
+            <input 
+              type="number" 
+              class="review-order-input" 
+              value="${r.display_order ?? 10}" 
+              min="1" 
+              max="999" 
+              onchange="updateReviewOrder('${r.id}', this.value)" 
+              title="Lower numbers appear first on homepage"
+            />
+            <small style="color:var(--text-muted);">(1 = first)</small>
+          </div>
+
+          <div class="review-action-btns">
+            ${r.image_url ? `
+              <button type="button" class="btn-review-action btn-review-photo-toggle" onclick="toggleReviewPhoto('${r.id}', ${!photoVisible})">
+                ${photoVisible ? '🚫 Hide Photo' : '👁️ Show Photo'}
+              </button>
+            ` : ''}
+
+            ${!isApproved ? `
+              <button type="button" class="btn-review-action btn-review-approve" onclick="setReviewStatus('${r.id}', 'approved')">
+                ✓ Approve
+              </button>
+            ` : ''}
+
+            ${!isRejected ? `
+              <button type="button" class="btn-review-action btn-review-reject" onclick="setReviewStatus('${r.id}', 'rejected')">
+                ✕ Reject
+              </button>
+            ` : ''}
+
+            <button type="button" class="btn-review-action btn-review-delete" onclick="deleteReview('${r.id}')" title="Delete review">
+              🗑️ Delete
+            </button>
+          </div>
+        </div>
+      </div>
+    `;
+  }).join('');
+}
+
+async function setReviewStatus(id, newStatus) {
+  try {
+    const { error } = await supabaseClient
+      .from('reviews')
+      .update({ status: newStatus })
+      .eq('id', id);
+
+    if (error) {
+      showToast('Failed to update status: ' + error.message, 'error');
+      return;
+    }
+
+    const item = allReviews.find(r => r.id === id);
+    if (item) item.status = newStatus;
+    updateReviewCounts();
+    renderReviews();
+    showToast(newStatus === 'approved' ? 'Review approved! It is now live on the website.' : 'Review marked as rejected.', 'success');
+  } catch (err) {
+    showToast('Error: ' + err.message, 'error');
+  }
+}
+
+async function toggleReviewPhoto(id, show) {
+  try {
+    const { error } = await supabaseClient
+      .from('reviews')
+      .update({ show_image: show })
+      .eq('id', id);
+
+    if (error) {
+      showToast('Failed to toggle photo: ' + error.message, 'error');
+      return;
+    }
+
+    const item = allReviews.find(r => r.id === id);
+    if (item) item.show_image = show;
+    renderReviews();
+    showToast(show ? 'Customer photo is now VISIBLE on public review' : 'Customer photo is now HIDDEN on public review', 'success');
+  } catch (err) {
+    showToast('Error: ' + err.message, 'error');
+  }
+}
+
+async function updateReviewOrder(id, orderVal) {
+  const num = parseInt(orderVal) || 10;
+  try {
+    const { error } = await supabaseClient
+      .from('reviews')
+      .update({ display_order: num })
+      .eq('id', id);
+
+    if (error) {
+      showToast('Failed to update order: ' + error.message, 'error');
+      return;
+    }
+
+    const item = allReviews.find(r => r.id === id);
+    if (item) item.display_order = num;
+    showToast('Display order updated to #' + num, 'success');
+  } catch (err) {
+    showToast('Error: ' + err.message, 'error');
+  }
+}
+
+async function deleteReview(id) {
+  if (!confirm('Are you sure you want to permanently delete this customer review?')) return;
+
+  try {
+    const { error } = await supabaseClient
+      .from('reviews')
+      .delete()
+      .eq('id', id);
+
+    if (error) {
+      showToast('Delete failed: ' + error.message, 'error');
+      return;
+    }
+
+    allReviews = allReviews.filter(r => r.id !== id);
+    updateReviewCounts();
+    renderReviews();
+    showToast('Review deleted permanently.', 'success');
+  } catch (err) {
+    showToast('Error: ' + err.message, 'error');
+  }
+}
+
+// ==============================================================================
+// ─── 2. DISCOUNT CODES MANAGEMENT LOGIC ─────────────────────────────────────
+// ==============================================================================
+let allDiscounts = [];
+let editingDiscountId = null;
+
+async function loadDiscounts() {
+  const loading = document.getElementById('discountsLoadingState');
+  const tableWrap = document.getElementById('discountsTableWrap');
+  const empty = document.getElementById('discountsEmptyState');
+  if (loading) loading.style.display = 'flex';
+  if (tableWrap) tableWrap.style.display = 'none';
+  if (empty) empty.style.display = 'none';
+
+  try {
+    const { data, error } = await supabaseClient
+      .from('discount_codes')
+      .select('*')
+      .order('created_at', { ascending: false });
+
+    if (error) {
+      if (error.message.includes('not found') || error.message.includes('relation "public.discount_codes" does not exist')) {
+        showToast('Discount codes table not created yet. Please execute database_expansion.sql in Supabase SQL Editor.', 'warning');
+      } else {
+        showToast('Failed to load discount codes: ' + error.message, 'error');
+      }
+      allDiscounts = [];
+    } else {
+      allDiscounts = data || [];
+    }
+    renderDiscounts();
+  } catch (err) {
+    console.error(err);
+    showToast('Error loading discount codes: ' + err.message, 'error');
+  } finally {
+    if (loading) loading.style.display = 'none';
+  }
+}
+
+function renderDiscounts() {
+  const tbody = document.getElementById('discountsTableBody');
+  const tableWrap = document.getElementById('discountsTableWrap');
+  const empty = document.getElementById('discountsEmptyState');
+  const countEl = document.getElementById('discountsCount');
+  if (!tbody) return;
+
+  const q = (document.getElementById('discountsSearchInput')?.value || '').trim().toUpperCase();
+  const filtered = allDiscounts.filter(d => !q || (d.code && d.code.toUpperCase().includes(q)));
+
+  if (countEl) countEl.textContent = `${filtered.length} of ${allDiscounts.length} Discount Codes`;
+
+  if (filtered.length === 0) {
+    if (tableWrap) tableWrap.style.display = 'none';
+    if (empty) empty.style.display = 'block';
+    return;
+  }
+
+  if (tableWrap) tableWrap.style.display = 'block';
+  if (empty) empty.style.display = 'none';
+
+  tbody.innerHTML = filtered.map(d => {
+    const isActive = d.is_active;
+    const isExpired = d.valid_until && new Date(d.valid_until) < new Date();
+
+    let validityText = 'Permanent';
+    if (d.valid_until) {
+      const expDate = new Date(d.valid_until).toLocaleDateString();
+      validityText = isExpired ? `⚠️ Expired (${expDate})` : `Until ${expDate}`;
+    } else if (d.valid_days) {
+      validityText = `${d.valid_days} Days`;
+    }
+
+    const minCartText = d.min_cart_value > 0 ? `${Number(d.min_cart_value).toLocaleString()} EGP` : 'None';
+    const usageText = d.max_uses ? `${d.used_count || 0}/${d.max_uses}` : 'Unlimited';
+
+    return `
+      <tr>
+        <td>
+          <div class="discount-code-badge">
+            <span>${escapeHtml(d.code)}</span>
+          </div>
+        </td>
+        <td>
+          <span class="discount-percent-pill">-${d.discount_percent}%</span>
+        </td>
+        <td><strong>${minCartText}</strong></td>
+        <td><small style="color:${isExpired ? 'var(--danger)' : 'var(--text-muted)'}; font-weight:600;">${validityText}<br>Uses: ${usageText}</small></td>
+        <td>
+          <label class="toggle-switch" style="width:36px; height:20px;">
+            <input type="checkbox" ${isActive && !isExpired ? 'checked' : ''} onchange="toggleDiscountActive('${d.id}', this.checked)" />
+            <span class="slider" style="border-radius:20px;"></span>
+          </label>
+        </td>
+        <td style="text-align:right;">
+          <div style="display:inline-flex; gap:6px;">
+            <button type="button" class="btn-review-action btn-review-photo-toggle" onclick="openEditDiscountModal('${d.id}')" title="Edit">✏️ Edit</button>
+            <button type="button" class="btn-review-action btn-review-delete" onclick="deleteDiscount('${d.id}')" title="Delete">🗑️</button>
+          </div>
+        </td>
+      </tr>
+    `;
+  }).join('');
+}
+
+function openAddDiscountModal() {
+  editingDiscountId = null;
+  document.getElementById('discountModalTitle').textContent = 'New Discount Code';
+  document.getElementById('discountForm').reset();
+  document.getElementById('discountIsActiveInput').checked = true;
+  document.getElementById('discountMaxUsesInput').value = '';
+  document.getElementById('discountExpiryHint').textContent = 'Optional: code will expire after these many days';
+  document.getElementById('discountModalBackdrop').classList.add('open');
+  document.body.classList.add('modal-open');
+}
+
+function openEditDiscountModal(id) {
+  const d = allDiscounts.find(item => item.id === id);
+  if (!d) return;
+
+  editingDiscountId = id;
+  document.getElementById('discountModalTitle').textContent = 'Edit Discount Code';
+  document.getElementById('discountCodeInput').value = d.code;
+  document.getElementById('discountPercentInput').value = d.discount_percent;
+  document.getElementById('discountMinValueInput').value = d.min_cart_value || '';
+  document.getElementById('discountDaysInput').value = d.valid_days || '';
+  document.getElementById('discountMaxUsesInput').value = d.max_uses || '';
+  document.getElementById('discountIsActiveInput').checked = d.is_active;
+
+  if (d.valid_until) {
+    document.getElementById('discountExpiryHint').textContent = `Current expiration: ${new Date(d.valid_until).toLocaleString()}`;
+  } else {
+    document.getElementById('discountExpiryHint').textContent = 'Optional: code will expire after these many days';
+  }
+
+  document.getElementById('discountModalBackdrop').classList.add('open');
+  document.body.classList.add('modal-open');
+}
+
+function closeDiscountModal() {
+  document.getElementById('discountModalBackdrop').classList.remove('open');
+  document.body.classList.remove('modal-open');
+  editingDiscountId = null;
+}
+
+function handleDiscountBackdropClick(event) {
+  if (event.target.id === 'discountModalBackdrop') {
+    closeDiscountModal();
+  }
+}
+
+async function handleDiscountFormSubmit(e) {
+  e.preventDefault();
+  const code = document.getElementById('discountCodeInput').value.trim().toUpperCase();
+  const discount_percent = parseInt(document.getElementById('discountPercentInput').value) || 0;
+  const min_cart_value = parseFloat(document.getElementById('discountMinValueInput').value) || 0;
+  const valid_days = parseInt(document.getElementById('discountDaysInput').value) || null;
+  const max_uses = parseInt(document.getElementById('discountMaxUsesInput').value) || null;
+  const is_active = document.getElementById('discountIsActiveInput').checked;
+
+  if (!code) {
+    showToast('Code name is required', 'error');
+    return;
+  }
+
+  if (discount_percent <= 0 || discount_percent > 100) {
+    showToast('Discount percentage must be between 1 and 100%', 'error');
+    return;
+  }
+
+  const payload = {
+    code,
+    discount_percent,
+    min_cart_value,
+    is_active,
+    valid_days,
+    max_uses
+  };
+
+  if (valid_days && valid_days > 0) {
+    const d = new Date();
+    d.setDate(d.getDate() + valid_days);
+    payload.valid_until = d.toISOString();
+  } else {
+    payload.valid_until = null;
+  }
+
+  const saveBtn = document.getElementById('saveDiscountBtn');
+  saveBtn.disabled = true;
+  saveBtn.textContent = 'Saving…';
+
+  try {
+    let error;
+    if (editingDiscountId) {
+      ({ error } = await supabaseClient
+        .from('discount_codes')
+        .update(payload)
+        .eq('id', editingDiscountId));
+    } else {
+      ({ error } = await supabaseClient
+        .from('discount_codes')
+        .insert(payload));
+    }
+
+    if (error) {
+      if (error.message.includes('unique') || error.message.includes('duplicate key')) {
+        showToast(`Discount code "${code}" already exists! Please choose a different code name.`, 'error');
+      } else {
+        showToast('Save failed: ' + error.message, 'error');
+      }
+      return;
+    }
+
+    showToast(editingDiscountId ? 'Discount code updated! 🎉' : 'New discount code created! 🎉', 'success');
+    closeDiscountModal();
+    await loadDiscounts();
+  } catch (err) {
+    showToast('Error saving code: ' + err.message, 'error');
+  } finally {
+    saveBtn.disabled = false;
+    saveBtn.textContent = 'Save Code';
+  }
+}
+
+async function toggleDiscountActive(id, newStatus) {
+  try {
+    const { error } = await supabaseClient
+      .from('discount_codes')
+      .update({ is_active: newStatus })
+      .eq('id', id);
+
+    if (error) {
+      showToast('Failed to update status: ' + error.message, 'error');
+      return;
+    }
+
+    const item = allDiscounts.find(d => d.id === id);
+    if (item) item.is_active = newStatus;
+    showToast(`Code is now ${newStatus ? 'Active' : 'Deactivated'}`, 'success');
+  } catch (err) {
+    showToast('Error: ' + err.message, 'error');
+  }
+}
+
+async function deleteDiscount(id) {
+  const d = allDiscounts.find(item => item.id === id);
+  if (!confirm(`Are you sure you want to delete discount code "${d ? d.code : ''}"?`)) return;
+
+  try {
+    const { error } = await supabaseClient
+      .from('discount_codes')
+      .delete()
+      .eq('id', id);
+
+    if (error) {
+      showToast('Delete failed: ' + error.message, 'error');
+      return;
+    }
+
+    allDiscounts = allDiscounts.filter(item => item.id !== id);
+    renderDiscounts();
+    showToast('Discount code deleted.', 'success');
+  } catch (err) {
+    showToast('Error: ' + err.message, 'error');
+  }
+}
+
+// ==============================================================================
+// ─── 3. WEBSITE CONTENT & IMAGES MANAGEMENT LOGIC ────────────────────────────
+// ==============================================================================
+let allWebsiteContent = [];
+const pendingImageFiles = {};
+
+async function loadWebsiteContent() {
+  const loading = document.getElementById('contentLoadingState');
+  const container = document.getElementById('contentContainer');
+  if (loading) loading.style.display = 'flex';
+  if (container) container.style.display = 'none';
+
+  try {
+    const { data, error } = await supabaseClient
+      .from('website_content')
+      .select('*')
+      .order('id', { ascending: true });
+
+    if (error) {
+      if (error.message.includes('not found') || error.message.includes('relation "public.website_content" does not exist')) {
+        showToast('website_content table not created yet. Please execute database_expansion.sql in Supabase SQL Editor.', 'warning');
+      } else {
+        showToast('Failed to load website content: ' + error.message, 'error');
+      }
+      allWebsiteContent = [];
+    } else {
+      allWebsiteContent = data || [];
+    }
+    renderWebsiteContent();
+  } catch (err) {
+    console.error(err);
+    showToast('Error loading website content: ' + err.message, 'error');
+  } finally {
+    if (loading) loading.style.display = 'none';
+  }
+}
+
+function renderWebsiteContent() {
+  const container = document.getElementById('contentContainer');
+  const countEl = document.getElementById('contentCount');
+
+  if (countEl) countEl.textContent = `${allWebsiteContent.length} Editable Website Image Locations`;
+  if (!container) return;
+
+  container.style.display = 'grid';
+
+  container.innerHTML = allWebsiteContent.map(item => {
+    const currentImg = resolveImageUrl(item.image_url);
+
+    return `
+      <div class="content-image-card" id="content-card-${item.id}">
+        <div class="content-card-header">
+          <span class="content-card-title">${escapeHtml(item.section_name)}</span>
+          <span class="content-card-desc">${escapeHtml(item.description || '')}</span>
+        </div>
+
+        <div class="content-image-preview-box">
+          <img id="content-img-${item.id}" src="${escapeHtml(currentImg)}" alt="${escapeHtml(item.section_name)}" />
+        </div>
+
+        <div class="content-card-actions">
+          <label class="btn-upload-site-img">
+            <span>📷 Choose New Image</span>
+            <input type="file" accept="image/*" onchange="handleContentFileSelected('${item.id}', this)" />
+          </label>
+
+          <div style="display:flex; gap:6px;">
+            <button type="button" class="btn-reset-site-img" onclick="resetContentImage('${item.id}')" title="Reset back to original default image">
+              Reset
+            </button>
+            <button type="button" class="btn-save-site-img" id="btn-save-content-${item.id}" onclick="saveContentImage('${item.id}')" disabled>
+              Save Image
+            </button>
+          </div>
+        </div>
+      </div>
+    `;
+  }).join('');
+}
+
+function handleContentFileSelected(id, input) {
+  const file = input.files && input.files[0];
+  if (!file) return;
+
+  if (!file.type.startsWith('image/')) {
+    showToast('Please select a valid image file (JPG, PNG, WebP).', 'error');
+    return;
+  }
+
+  if (file.size > 8 * 1024 * 1024) {
+    showToast('Image file size must be less than 8MB.', 'error');
+    return;
+  }
+
+  pendingImageFiles[id] = file;
+
+  const imgEl = document.getElementById(`content-img-${id}`);
+  if (imgEl) {
+    const reader = new FileReader();
+    reader.onload = e => { imgEl.src = e.target.result; };
+    reader.readAsDataURL(file);
+  }
+
+  const saveBtn = document.getElementById(`btn-save-content-${id}`);
+  if (saveBtn) {
+    saveBtn.disabled = false;
+    saveBtn.textContent = 'Save Image';
+    saveBtn.style.background = 'var(--success)';
+  }
+}
+
+async function saveContentImage(id) {
+  const file = pendingImageFiles[id];
+  if (!file) return;
+
+  const saveBtn = document.getElementById(`btn-save-content-${id}`);
+  saveBtn.disabled = true;
+  saveBtn.textContent = 'Uploading…';
+
+  try {
+    const ext = file.name.split('.').pop() || 'jpg';
+    const cleanFileName = `site-${id}-${Date.now()}.${ext}`;
+
+    let uploadBucket = 'site-images';
+    let { data, error } = await supabaseClient.storage
+      .from(uploadBucket)
+      .upload(cleanFileName, file, { cacheControl: '3600', upsert: true });
+
+    if (error && (error.message.includes('not found') || error.message.includes('NoSuchBucket') || error.statusCode === '404')) {
+      uploadBucket = STORAGE_BUCKET; // fallback to product-images
+      ({ data, error } = await supabaseClient.storage
+        .from(uploadBucket)
+        .upload(cleanFileName, file, { cacheControl: '3600', upsert: true }));
+    }
+
+    if (error) {
+      showToast('Image upload failed: ' + error.message, 'error');
+      saveBtn.disabled = false;
+      saveBtn.textContent = 'Save Image';
+      return;
+    }
+
+    const { data: { publicUrl } } = supabaseClient.storage
+      .from(uploadBucket)
+      .getPublicUrl(cleanFileName);
+
+    const { error: dbError } = await supabaseClient
+      .from('website_content')
+      .update({ image_url: publicUrl, updated_at: new Date().toISOString() })
+      .eq('id', id);
+
+    if (dbError) {
+      showToast('Failed to update image reference: ' + dbError.message, 'error');
+      saveBtn.disabled = false;
+      saveBtn.textContent = 'Save Image';
+      return;
+    }
+
+    delete pendingImageFiles[id];
+    const item = allWebsiteContent.find(c => c.id === id);
+    if (item) item.image_url = publicUrl;
+
+    saveBtn.textContent = 'Saved ✓';
+    setTimeout(() => {
+      saveBtn.disabled = true;
+      saveBtn.textContent = 'Save Image';
+      saveBtn.style.background = 'var(--primary)';
+    }, 2000);
+
+    showToast('Website image updated! The change is now live on the website. 🎉', 'success');
+  } catch (err) {
+    showToast('Error: ' + err.message, 'error');
+    saveBtn.disabled = false;
+    saveBtn.textContent = 'Save Image';
+  }
+}
+
+async function resetContentImage(id) {
+  const item = allWebsiteContent.find(c => c.id === id);
+  if (!item) return;
+
+  if (!confirm(`Reset "${item.section_name}" back to its original default image?`)) return;
+
+  try {
+    const { error } = await supabaseClient
+      .from('website_content')
+      .update({ image_url: item.default_url, updated_at: new Date().toISOString() })
+      .eq('id', id);
+
+    if (error) {
+      showToast('Reset failed: ' + error.message, 'error');
+      return;
+    }
+
+    item.image_url = item.default_url;
+    delete pendingImageFiles[id];
+    renderWebsiteContent();
+    showToast('Reset to original default image.', 'success');
+  } catch (err) {
+    showToast('Error: ' + err.message, 'error');
+  }
+}
+
+function openImagePreview(url) {
+  const modal = document.getElementById('imagePreviewModal');
+  const img = document.getElementById('imagePreviewModalImg');
+  if (modal && img) {
+    img.src = url;
+    modal.classList.add('open');
+  }
+}
+

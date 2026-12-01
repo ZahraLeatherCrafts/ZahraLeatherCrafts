@@ -1,0 +1,728 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Admin Dashboard — Zahra Leather Crafts</title>
+  <link rel="stylesheet" href="css/admin.css?v=3.0" />
+  <link rel="icon" type="image/png" href="../assets/icons/logo-transparent.png" />
+  <meta name="robots" content="noindex, nofollow" />
+</head>
+<body class="admin-app">
+
+  <!-- ── MOBILE APP BAR ─────────────────────────────────────────── -->
+  <header class="app-header">
+    <div class="app-header-left">
+      <img src="../assets/icons/logo-transparent.png" alt="Zahra Logo" class="app-logo" />
+      <div class="app-brand-info">
+        <span class="app-brand-title">Zahra Admin</span>
+        <span class="app-live-status"><span class="live-dot"></span> Live Store</span>
+      </div>
+    </div>
+    <div class="app-header-right">
+      <span class="admin-user-email" id="adminEmail"></span>
+      <button class="btn-logout-icon" onclick="logout()" title="Logout" aria-label="Logout">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"></path>
+          <polyline points="16 17 21 12 16 7"></polyline>
+          <line x1="21" y1="12" x2="9" y2="12"></line>
+        </svg>
+      </button>
+    </div>
+  </header>
+
+  <!-- ── DASHBOARD SECTION NAVIGATION ───────────────────────────── -->
+  <nav class="admin-main-nav" aria-label="Dashboard sections">
+    <button type="button" class="admin-nav-btn active" data-section="section-products" onclick="switchDashboardSection('section-products')">
+      <span>🛍️</span>
+      <span>Products</span>
+    </button>
+    <button type="button" class="admin-nav-btn" data-section="section-reviews" onclick="switchDashboardSection('section-reviews')">
+      <span>⭐</span>
+      <span>Reviews</span>
+      <span class="admin-nav-badge" id="navPendingReviewsBadge" style="display:none">0</span>
+    </button>
+    <button type="button" class="admin-nav-btn" data-section="section-discounts" onclick="switchDashboardSection('section-discounts')">
+      <span>🏷️</span>
+      <span>Discount Codes</span>
+    </button>
+    <button type="button" class="admin-nav-btn" data-section="section-content" onclick="switchDashboardSection('section-content')">
+      <span>🖼️</span>
+      <span>Website Content</span>
+    </button>
+  </nav>
+
+  <!-- ── MAIN CONTENT ───────────────────────────────────────────── -->
+  <main class="app-content">
+
+    <!-- ══════════════ SECTION 1: PRODUCTS MANAGEMENT ══════════════ -->
+    <section id="section-products" class="dashboard-section active">
+
+    <!-- Top Action & Search Bar -->
+    <div class="search-and-action">
+      <div class="search-box">
+        <svg class="search-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <circle cx="11" cy="11" r="8"></circle>
+          <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+        </svg>
+        <input
+          type="search"
+          id="searchInput"
+          placeholder="Search products by name, category, or ID…"
+          autocomplete="off"
+        />
+        <button id="clearSearchBtn" class="clear-search-btn" style="display:none" onclick="clearSearch()" aria-label="Clear search">✕</button>
+      </div>
+
+      <button class="btn-add-primary" onclick="openAddModal()">
+        <span class="plus-icon">＋</span>
+        <span class="btn-text">Add Product</span>
+      </button>
+    </div>
+
+    <!-- Category Filter Chips (Swipeable on Mobile) -->
+    <div class="filter-chips-wrapper">
+      <div class="filter-chips" id="categoryChips">
+        <button class="chip active" data-category="all" onclick="filterByCategory('all')">
+          All <span class="chip-count" id="countAll">0</span>
+        </button>
+        <button class="chip" data-category="featured" onclick="filterByCategory('featured')">
+          ⭐ Featured <span class="chip-count" id="countFeatured">0</span>
+        </button>
+        <button class="chip" data-category="hidden" onclick="filterByCategory('hidden')">
+          🚫 Hidden <span class="chip-count" id="countHidden">0</span>
+        </button>
+        <button class="chip" data-category="bags" onclick="filterByCategory('bags')">Bags</button>
+        <button class="chip" data-category="wallets" onclick="filterByCategory('wallets')">Wallets</button>
+        <button class="chip" data-category="passports" onclick="filterByCategory('passports')">Passports</button>
+        <button class="chip" data-category="belts" onclick="filterByCategory('belts')">Belts</button>
+        <button class="chip" data-category="quran" onclick="filterByCategory('quran')">Quran</button>
+        <button class="chip" data-category="accessories" onclick="filterByCategory('accessories')">Accessories</button>
+        <button class="chip" data-category="custom" onclick="filterByCategory('custom')">Custom</button>
+      </div>
+    </div>
+
+    <!-- Results Subheader -->
+    <div class="results-header">
+      <span class="results-count" id="resultsCount">Loading products…</span>
+      <button class="btn-reload" onclick="loadProducts()" title="Refresh data">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <polyline points="23 4 23 10 17 10"></polyline>
+          <polyline points="1 20 1 14 7 14"></polyline>
+          <path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"></path>
+        </svg>
+        Refresh
+      </button>
+    </div>
+
+    <!-- Loading State -->
+    <div id="loadingState" class="loading-state">
+      <div class="app-spinner"></div>
+      <p>Connecting to live products…</p>
+    </div>
+
+    <!-- Empty State -->
+    <div id="emptyState" class="empty-state" style="display:none">
+      <div class="empty-icon">🔍</div>
+      <h3>No products found</h3>
+      <p>Try searching for a different name or clear your filters.</p>
+      <button class="btn-secondary" onclick="clearSearch()">Show All Products</button>
+    </div>
+
+    <!-- Mobile-First Product Cards Grid -->
+    <div class="products-grid" id="productsContainer">
+      <!-- Injected by dashboard.js -->
+    </div>
+    </section>
+
+    <!-- ══════════════ SECTION 2: REVIEWS MANAGEMENT ══════════════ -->
+    <section id="section-reviews" class="dashboard-section" style="display:none">
+      <div class="search-and-action">
+        <div class="search-box">
+          <svg class="search-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <circle cx="11" cy="11" r="8"></circle>
+            <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+          </svg>
+          <input type="search" id="reviewsSearchInput" placeholder="Search reviews by name or text…" autocomplete="off" />
+        </div>
+        <button class="btn-reload" onclick="loadReviews()" title="Refresh reviews">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <polyline points="23 4 23 10 17 10"></polyline>
+            <polyline points="1 20 1 14 7 14"></polyline>
+            <path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"></path>
+          </svg>
+          Refresh
+        </button>
+      </div>
+
+      <!-- Review Filter Chips -->
+      <div class="filter-chips-wrapper">
+        <div class="filter-chips" id="reviewStatusChips">
+          <button class="chip active" data-status="all" onclick="filterReviewsByStatus('all')">
+            All <span class="chip-count" id="countReviewsAll">0</span>
+          </button>
+          <button class="chip" data-status="pending" onclick="filterReviewsByStatus('pending')">
+            🟡 Pending <span class="chip-count" id="countReviewsPending">0</span>
+          </button>
+          <button class="chip" data-status="approved" onclick="filterReviewsByStatus('approved')">
+            🟢 Approved <span class="chip-count" id="countReviewsApproved">0</span>
+          </button>
+          <button class="chip" data-status="rejected" onclick="filterReviewsByStatus('rejected')">
+            🔴 Rejected <span class="chip-count" id="countReviewsRejected">0</span>
+          </button>
+        </div>
+      </div>
+
+      <div class="results-header">
+        <span class="results-count" id="reviewsCount">Loading reviews…</span>
+        <small style="color:var(--text-muted); font-size:11px;">💡 Change display order number to rank reviews on the homepage</small>
+      </div>
+
+      <div id="reviewsLoadingState" class="loading-state" style="display:none">
+        <div class="app-spinner"></div>
+        <p>Loading customer reviews…</p>
+      </div>
+
+      <div id="reviewsEmptyState" class="empty-state" style="display:none">
+        <div class="empty-icon">⭐</div>
+        <h3>No reviews found</h3>
+        <p>Reviews submitted by customers will appear here for your moderation.</p>
+      </div>
+
+      <div class="reviews-grid" id="reviewsContainer">
+        <!-- Injected by dashboard.js -->
+      </div>
+    </section>
+
+    <!-- ══════════════ SECTION 3: DISCOUNT CODES MANAGEMENT ══════════════ -->
+    <section id="section-discounts" class="dashboard-section" style="display:none">
+      <div class="search-and-action">
+        <div class="search-box">
+          <svg class="search-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <circle cx="11" cy="11" r="8"></circle>
+            <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+          </svg>
+          <input type="search" id="discountsSearchInput" placeholder="Search discount codes…" autocomplete="off" />
+        </div>
+        <button class="btn-add-primary" onclick="openAddDiscountModal()">
+          <span class="plus-icon">＋</span>
+          <span class="btn-text">New Code</span>
+        </button>
+      </div>
+
+      <div class="results-header">
+        <span class="results-count" id="discountsCount">Loading discount codes…</span>
+        <button class="btn-reload" onclick="loadDiscounts()" title="Refresh discounts">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <polyline points="23 4 23 10 17 10"></polyline>
+            <polyline points="1 20 1 14 7 14"></polyline>
+            <path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"></path>
+          </svg>
+          Refresh
+        </button>
+      </div>
+
+      <div id="discountsLoadingState" class="loading-state" style="display:none">
+        <div class="app-spinner"></div>
+        <p>Loading discount codes…</p>
+      </div>
+
+      <div id="discountsEmptyState" class="empty-state" style="display:none">
+        <div class="empty-icon">🏷️</div>
+        <h3>No discount codes found</h3>
+        <p>Create promotional codes to offer discounts in customer carts.</p>
+        <button class="btn-secondary" onclick="openAddDiscountModal()">Create First Code</button>
+      </div>
+
+      <div class="discount-codes-table-wrap" id="discountsTableWrap">
+        <table class="discount-codes-table">
+          <thead>
+            <tr>
+              <th>Code</th>
+              <th>Discount</th>
+              <th>Min Cart</th>
+              <th>Validity</th>
+              <th>Status</th>
+              <th style="text-align:right">Actions</th>
+            </tr>
+          </thead>
+          <tbody id="discountsTableBody">
+            <!-- Injected by dashboard.js -->
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- ══════════════ SECTION 4: WEBSITE CONTENT & IMAGES ══════════════ -->
+    <section id="section-content" class="dashboard-section" style="display:none">
+      <div style="background: rgba(139, 106, 74, 0.08); border: 1px solid rgba(139, 106, 74, 0.2); border-radius: var(--radius-md); padding: 14px 16px; margin-bottom: 16px;">
+        <h4 style="font-size: 14px; font-weight: 700; color: var(--primary); margin-bottom: 4px;">🖼️ General Website Images Management</h4>
+        <p style="font-size: 12px; color: var(--text-muted); margin: 0;">Replace background banners and general section photos across the public website without modifying code. <strong>Product images remain completely separate and unaffected.</strong></p>
+      </div>
+
+      <div class="results-header">
+        <span class="results-count" id="contentCount">Website Image Locations</span>
+        <button class="btn-reload" onclick="loadWebsiteContent()" title="Refresh images">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <polyline points="23 4 23 10 17 10"></polyline>
+            <polyline points="1 20 1 14 7 14"></polyline>
+            <path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"></path>
+          </svg>
+          Refresh
+        </button>
+      </div>
+
+      <div id="contentLoadingState" class="loading-state" style="display:none">
+        <div class="app-spinner"></div>
+        <p>Loading website image references…</p>
+      </div>
+
+      <div class="content-sections-grid" id="contentContainer">
+        <!-- Injected by dashboard.js -->
+      </div>
+    </section>
+
+  </main>
+
+  <!-- ── FLOATING ACTION BUTTON (Mobile Thumb Access) ───────────── -->
+  <button class="mobile-fab" onclick="openAddModal()" aria-label="Add new product">
+    <span class="fab-icon">＋</span>
+    <span class="fab-label">New Product</span>
+  </button>
+
+  <!-- ── ADD / EDIT MODAL (Mobile Bottom Sheet / Fullscreen) ────── -->
+  <div class="modal-backdrop" id="modalBackdrop" onclick="handleBackdropClick(event)">
+    <div class="modal-sheet" id="modalSheet" role="dialog" aria-modal="true">
+
+      <!-- Modal Sticky Header -->
+      <div class="modal-header">
+        <button type="button" class="btn-modal-close" onclick="closeModal()" aria-label="Close modal">
+          ✕
+        </button>
+        <div class="modal-title-wrap">
+          <h2 id="modalTitle">Edit Product</h2>
+          <span class="modal-subtitle" id="modalSubtitle">Zahra Leather Crafts</span>
+        </div>
+        <button type="submit" form="productForm" class="btn-modal-save-header" id="saveHeaderBtn">
+          Save
+        </button>
+      </div>
+
+      <!-- Modal Tab Navigation -->
+      <div class="modal-tabs">
+        <button type="button" class="modal-tab active" data-tab="tab-photos" onclick="switchTab('tab-photos')">
+          📸 Photos <span class="photo-badge-count" id="photoCountBadge">0</span>
+        </button>
+        <button type="button" class="modal-tab" data-tab="tab-basic" onclick="switchTab('tab-basic')">
+          📋 Basic Info
+        </button>
+        <button type="button" class="modal-tab" data-tab="tab-details" onclick="switchTab('tab-details')">
+          📝 Details & Specs
+        </button>
+      </div>
+
+      <!-- Modal Body (Form) -->
+      <div class="modal-body">
+        <form id="productForm" autocomplete="off">
+
+          <!-- ══════════════ TAB 1: PHOTOS ══════════════ -->
+          <div class="tab-pane active" id="tab-photos">
+            <div class="section-notice">
+              <strong>📸 Product Photos</strong>
+              <p>Add 1 or more photos from your phone. You can pick your main cover photo and remove any you don't want.</p>
+            </div>
+
+            <!-- Upload Dropzone (Mobile tap friendly) -->
+            <label class="photo-dropzone" for="photoFileInput">
+              <input type="file" id="photoFileInput" accept="image/*" multiple onchange="handlePhotoUpload(event)" />
+              <div class="dropzone-inner">
+                <div class="dropzone-camera-icon">
+                  <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"></path>
+                    <circle cx="12" cy="13" r="4"></circle>
+                  </svg>
+                </div>
+                <div class="dropzone-text-group">
+                  <span class="dropzone-main-text">Tap to add photos</span>
+                  <span class="dropzone-sub-text">From phone camera or photo gallery</span>
+                </div>
+              </div>
+            </label>
+
+            <!-- Uploading Spinner -->
+            <div id="uploadProgress" class="upload-progress" style="display:none">
+              <div class="app-spinner small"></div>
+              <span id="uploadProgressText">Uploading photo to Supabase…</span>
+            </div>
+
+            <!-- Photo Gallery Grid -->
+            <div class="photos-preview-header">
+              <span>Current Photos (<span id="photoListCount">0</span>)</span>
+              <small>First photo is the main cover</small>
+            </div>
+            <div class="color-variants-settings">
+              <label class="switch-row">
+                <input type="checkbox" id="formHasColorVariants" onchange="toggleColorVariants()" />
+                <span class="switch-slider"></span>
+                <span><strong>Multiple colors</strong><small>Let customers choose a color and show its main photo.</small></span>
+              </label>
+              <div id="colorVariantsOptions" class="color-variants-options" hidden>
+                <div id="colorVariantsList" class="color-variants-list"></div>
+                <div class="add-color-row">
+                  <input type="color" id="newColorValue" value="#6b3f27" aria-label="Choose color" />
+                  <input type="text" id="newColorName" placeholder="Color name, e.g. Brown" />
+                  <button type="button" class="btn-add-url" onclick="addColorVariant()">Add color</button>
+                </div>
+                <small>Add each color, then assign it to photos below.</small>
+              </div>
+            </div>
+
+            <div class="photos-grid" id="photosGrid">
+              <!-- Dynamically populated photo tiles -->
+            </div>
+
+            <!-- Optional: Paste Image Path or URL -->
+            <details class="advanced-field">
+              <summary>Or paste an existing photo URL / path</summary>
+              <div class="advanced-inner">
+                <div class="form-group">
+                  <label for="formManualImage">Image URL or Local Path</label>
+                  <div class="manual-image-input-group">
+                    <input type="text" id="formManualImage" placeholder="assets/images/product-01.jpg" />
+                    <button type="button" class="btn-add-url" onclick="addManualImageUrl()">Add</button>
+                  </div>
+                  <small>Useful for existing website photos like <code>assets/images/...</code></small>
+                </div>
+              </div>
+            </details>
+          </div>
+
+          <!-- ══════════════ TAB 2: BASIC INFO ══════════════ -->
+          <div class="tab-pane" id="tab-basic">
+
+            <!-- Product ID (Auto-handled) -->
+            <div class="form-group" id="idGroup">
+              <div class="label-with-action">
+                <label for="formProductId">Product ID</label>
+                <button type="button" class="btn-text-action" id="toggleCustomIdBtn" onclick="toggleCustomId()">Customize ID</button>
+              </div>
+              <input type="text" id="formProductId" placeholder="prod-bag-01" readonly />
+              <small id="idHelpText">Auto-generated automatically. Tap "Customize ID" to change.</small>
+            </div>
+
+            <!-- Product Names (English & Arabic) -->
+            <div class="form-group">
+              <label for="formNameEn">Product Name (English) <span class="required">*</span></label>
+              <input type="text" id="formNameEn" placeholder="e.g. Classic Leather Crossbody" required />
+            </div>
+
+            <div class="form-group">
+              <label for="formNameAr">اسم المنتج (بالعربية) <span class="required">*</span></label>
+              <input type="text" id="formNameAr" dir="rtl" placeholder="مثال: حقيبة كروس جلدية كلاسيكية" required />
+            </div>
+
+            <!-- Category & Price -->
+            <div class="form-row-2">
+              <div class="form-group">
+                <label for="formCategory">Category <span class="required">*</span></label>
+                <select id="formCategory" required>
+                  <option value="bags">👜 Bags</option>
+                  <option value="wallets">👛 Wallets</option>
+                  <option value="passports">🛂 Passports</option>
+                  <option value="belts">🎗️ Belts</option>
+                  <option value="quran">📖 Quran Covers</option>
+                  <option value="accessories">✨ Accessories</option>
+                  <option value="custom">🎨 Custom Orders</option>
+                </select>
+              </div>
+
+              <div class="form-group">
+                <label for="formPrice">Original / Regular Price (EGP) <span class="required">*</span></label>
+                <div class="price-input-wrap">
+                  <input type="number" id="formPrice" placeholder="1500" min="0" step="10" required />
+                  <span class="currency-tag">EGP</span>
+                </div>
+                <small style="color: var(--text-muted); font-size: 0.76rem;">Base regular price of the product</small>
+              </div>
+            </div>
+
+            <!-- Discount Price Option -->
+            <div class="discount-box">
+              <label class="switch-row" for="formHasDiscount">
+                <div class="switch-info">
+                  <span class="switch-title">🏷️ Enable Discount / Sale Price</span>
+                  <span class="switch-desc">Cross out the original price in red and set a discounted selling price</span>
+                </div>
+                <div class="toggle-switch">
+                  <input type="checkbox" id="formHasDiscount" onchange="toggleDiscountField()" />
+                  <span class="slider"></span>
+                </div>
+              </label>
+
+              <div id="discountInputRow" class="form-group discount-input-wrap" style="display:none;">
+                <div class="discount-calc-grid" style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 6px;">
+                  <!-- Option A: Enter Current Selling Price after discount -->
+                  <div class="form-group" style="margin-bottom: 0;">
+                    <label for="formDiscountPrice" style="font-size: 0.82rem; font-weight: 600;">Current Selling Price <small>(After Discount)</small></label>
+                    <div class="price-input-wrap">
+                      <input type="number" id="formDiscountPrice" placeholder="e.g. 1200" min="0" step="10" oninput="onDiscountPriceInput()" />
+                      <span class="currency-tag">EGP</span>
+                    </div>
+                  </div>
+
+                  <!-- Option B: Enter Discount Percentage -->
+                  <div class="form-group" style="margin-bottom: 0;">
+                    <label for="formDiscountPercent" style="font-size: 0.82rem; font-weight: 600;">Discount Percentage</label>
+                    <div class="price-input-wrap">
+                      <input type="number" id="formDiscountPercent" placeholder="e.g. 20" min="1" max="99" step="1" oninput="onDiscountPercentInput()" />
+                      <span class="currency-tag">%</span>
+                    </div>
+                  </div>
+                </div>
+
+                <!-- Dynamic Live Calculation Summary -->
+                <div id="discountCalcSummary" style="font-size: 0.8rem; color: #5a4231; background: rgba(203, 68, 55, 0.07); border: 1px dashed rgba(203, 68, 55, 0.28); border-radius: 8px; padding: 8px 12px; margin-top: 8px; display: none;"></div>
+
+                <small class="discount-hint" style="display: block; margin-top: 6px;">
+                  💡 <em>Enter either the <strong>Current Selling Price</strong> or the <strong>Discount %</strong> — the other calculates automatically from the original price!</em>
+                </small>
+
+                <!-- Show Discount % Badge on Website Switch -->
+                <div class="discount-badge-toggle-wrap" style="margin-top: 14px; padding-top: 12px; border-top: 1px dashed rgba(200, 160, 120, 0.35);">
+                  <label class="switch-row" for="formShowDiscountBadge" style="margin: 0; padding: 0;">
+                    <div class="switch-info">
+                      <span class="switch-title" style="font-size: 0.88rem;">📢 Show Discount % Badge on Website</span>
+                      <span class="switch-desc" style="font-size: 0.76rem;">Display percentage tag (e.g. -25%) on product cards and product details</span>
+                    </div>
+                    <div class="toggle-switch">
+                      <input type="checkbox" id="formShowDiscountBadge" checked />
+                      <span class="slider"></span>
+                    </div>
+                  </label>
+                </div>
+              </div>
+            </div>
+
+            <!-- Extra Categories (Optional Pills, NOT text!) -->
+            <div class="form-group">
+              <label>Extra Categories <small>(Optional — tap to select)</small></label>
+              <div class="category-pills-selector" id="extraCategoriesSelector">
+                <button type="button" class="cat-pill" data-cat="bags" onclick="toggleExtraCategoryPill(this)">👜 Bags</button>
+                <button type="button" class="cat-pill" data-cat="wallets" onclick="toggleExtraCategoryPill(this)">👛 Wallets</button>
+                <button type="button" class="cat-pill" data-cat="passports" onclick="toggleExtraCategoryPill(this)">🛂 Passports</button>
+                <button type="button" class="cat-pill" data-cat="belts" onclick="toggleExtraCategoryPill(this)">🎗️ Belts</button>
+                <button type="button" class="cat-pill" data-cat="quran" onclick="toggleExtraCategoryPill(this)">📖 Quran</button>
+                <button type="button" class="cat-pill" data-cat="accessories" onclick="toggleExtraCategoryPill(this)">✨ Accessories</button>
+                <button type="button" class="cat-pill" data-cat="custom" onclick="toggleExtraCategoryPill(this)">🎨 Custom</button>
+              </div>
+              <small>Tap categories where this product should also appear.</small>
+            </div>
+
+            <!-- Display Order -->
+            <div class="form-group">
+              <label for="formSortOrder">Display Order</label>
+              <input type="number" id="formSortOrder" placeholder="10" value="10" />
+              <small>Lower numbers show first on the website</small>
+            </div>
+
+            <!-- Big Mobile Switch Toggles -->
+            <div class="switches-card">
+              <!-- Visibility Switch (View / Hide from Site) -->
+              <label class="switch-row" for="formIsVisible">
+                <div class="switch-info">
+                  <span class="switch-title">👁️ Show on Website</span>
+                  <span class="switch-desc">Turn off to temporarily hide this product from customers without deleting it</span>
+                </div>
+                <div class="toggle-switch">
+                  <input type="checkbox" id="formIsVisible" checked />
+                  <span class="slider"></span>
+                </div>
+              </label>
+
+              <div class="switch-divider"></div>
+
+              <label class="switch-row" for="formIsFeatured">
+                <div class="switch-info">
+                  <span class="switch-title">⭐ Feature on Homepage</span>
+                  <span class="switch-desc">Highlight in the Featured section on the home page</span>
+                </div>
+                <div class="toggle-switch">
+                  <input type="checkbox" id="formIsFeatured" />
+                  <span class="slider"></span>
+                </div>
+              </label>
+
+              <div class="switch-divider"></div>
+
+              <label class="switch-row" for="formIsCustomizable">
+                <div class="switch-info">
+                  <span class="switch-title">✏️ Customizable Product</span>
+                  <span class="switch-desc">Allow customers to request custom stamping, colors, or engraving</span>
+                </div>
+                <div class="toggle-switch">
+                  <input type="checkbox" id="formIsCustomizable" checked />
+                  <span class="slider"></span>
+                </div>
+              </label>
+
+              <div class="switch-divider"></div>
+
+              <label class="switch-row" for="formIsOutOfStock">
+                <div class="switch-info">
+                  <span class="switch-title">Out of Stock</span>
+                  <span class="switch-desc">Disable Add to Cart and show an out-of-stock label on the website</span>
+                </div>
+                <div class="toggle-switch">
+                  <input type="checkbox" id="formIsOutOfStock" />
+                  <span class="slider"></span>
+                </div>
+              </label>
+            </div>
+
+          </div>
+
+          <!-- ══════════════ TAB 3: DETAILS & SPECS ══════════════ -->
+          <div class="tab-pane" id="tab-details">
+
+            <!-- Descriptions (Tags and Customization notes removed to avoid confusion) -->
+            <div class="form-group">
+              <label for="formDescEn">Full Description (English)</label>
+              <textarea id="formDescEn" rows="4" placeholder="Detailed product story, craftsmanship, pockets, strap details…"></textarea>
+            </div>
+
+            <div class="form-group">
+              <label for="formDescAr">الوصف الكامل (بالعربية)</label>
+              <textarea id="formDescAr" rows="4" dir="rtl" placeholder="تفاصيل المنتج وصناعته والجيوب وطريقة الاستخدام…"></textarea>
+            </div>
+
+            <!-- Dimensions -->
+            <div class="form-row-2">
+              <div class="form-group">
+                <label for="formDimsEn">Dimensions (EN)</label>
+                <input type="text" id="formDimsEn" placeholder="22 cm x 25 cm x 9 cm" />
+              </div>
+              <div class="form-group">
+                <label for="formDimsAr">المقاسات (AR)</label>
+                <input type="text" id="formDimsAr" dir="rtl" placeholder="٢٢ سم × ٢٥ سم × ٩ سم" />
+              </div>
+            </div>
+
+            <!-- Material -->
+            <div class="form-row-2">
+              <div class="form-group">
+                <label for="formMaterialEn">Material (EN)</label>
+                <input type="text" id="formMaterialEn" placeholder="100% Full-Grain Cowhide" />
+              </div>
+              <div class="form-group">
+                <label for="formMaterialAr">نوع الجلد (AR)</label>
+                <input type="text" id="formMaterialAr" dir="rtl" placeholder="جلد بقري طبيعي ١٠٠٪" />
+              </div>
+            </div>
+
+          </div>
+
+        </form>
+      </div>
+
+      <!-- Modal Sticky Bottom Bar -->
+      <div class="modal-footer">
+        <button type="button" class="btn-modal-cancel" onclick="closeModal()">
+          Cancel
+        </button>
+        <button type="submit" form="productForm" class="btn-modal-save" id="saveBtn">
+          <span class="btn-save-text" id="saveBtnText">Save Product</span>
+        </button>
+      </div>
+
+    </div>
+  </div>
+
+  <!-- ── DISCOUNT CODE MODAL ────────────────────────────────────── -->
+  <div class="modal-backdrop" id="discountModalBackdrop" onclick="handleDiscountBackdropClick(event)">
+    <div class="modal-sheet" style="max-width: 480px; height: auto; max-height: 90vh;">
+      <div class="modal-header">
+        <button type="button" class="btn-modal-close" onclick="closeDiscountModal()" aria-label="Close modal">✕</button>
+        <div class="modal-title-wrap">
+          <h2 id="discountModalTitle">New Discount Code</h2>
+          <span class="modal-subtitle">Promo code for customer cart</span>
+        </div>
+        <button type="submit" form="discountForm" class="btn-modal-save-header">Save</button>
+      </div>
+      <div class="modal-body" style="padding: 20px;">
+        <form id="discountForm" onsubmit="handleDiscountFormSubmit(event)">
+          <div class="form-group">
+            <label for="discountCodeInput">Discount Code <span class="required">*</span></label>
+            <input type="text" id="discountCodeInput" placeholder="e.g. WELCOME10" style="text-transform:uppercase; font-weight:700; letter-spacing:1px;" required />
+            <small>Customers will type this code in their cart</small>
+          </div>
+
+          <div class="form-row-2">
+            <div class="form-group">
+              <label for="discountPercentInput">Discount Percentage (%) <span class="required">*</span></label>
+              <div class="price-input-wrap">
+                <input type="number" id="discountPercentInput" placeholder="10" min="1" max="100" required />
+                <span class="currency-tag">%</span>
+              </div>
+            </div>
+            <div class="form-group">
+              <label for="discountMinValueInput">Min Cart Value (EGP)</label>
+              <div class="price-input-wrap">
+                <input type="number" id="discountMinValueInput" placeholder="0 (Optional)" min="0" step="50" />
+                <span class="currency-tag">EGP</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="form-group">
+            <label for="discountDaysInput">Active Duration in Days <small>(Optional)</small></label>
+            <input type="number" id="discountDaysInput" placeholder="e.g. 30 (Leave blank for no expiration)" min="1" />
+            <small id="discountExpiryHint">Set days this code stays valid from creation</small>
+          </div>
+
+          <div class="form-group">
+            <label for="discountMaxUsesInput">Maximum Uses <small>(Optional)</small></label>
+            <input type="number" id="discountMaxUsesInput" placeholder="e.g. 10 (Leave blank for unlimited)" min="1" step="1" />
+            <small>After this number of completed checkout uses, the code deactivates automatically.</small>
+          </div>
+
+          <div class="switches-card" style="margin-top: 14px;">
+            <label class="switch-row" for="discountIsActiveInput">
+              <div class="switch-info">
+                <span class="switch-title">Active Status</span>
+                <span class="switch-desc">Turn off to temporarily disable this code</span>
+              </div>
+              <div class="toggle-switch">
+                <input type="checkbox" id="discountIsActiveInput" checked />
+                <span class="slider"></span>
+              </div>
+            </label>
+          </div>
+
+          <div class="modal-footer" style="margin: 20px -20px -20px; padding: 14px 20px;">
+            <button type="button" class="btn-modal-cancel" onclick="closeDiscountModal()">Cancel</button>
+            <button type="submit" class="btn-modal-save" id="saveDiscountBtn">Save Code</button>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <!-- ── IMAGE PREVIEW MODAL ────────────────────────────────────── -->
+  <div class="modal-backdrop" id="imagePreviewModal" onclick="if(event.target===this)this.classList.remove('open')" style="z-index: 1200;">
+    <div style="max-width: 90vw; max-height: 90vh; background: #000; border-radius: var(--radius-md); overflow: hidden; position: relative;">
+      <button type="button" onclick="document.getElementById('imagePreviewModal').classList.remove('open')" style="position: absolute; top: 10px; right: 10px; background: rgba(0,0,0,0.6); color: #fff; border: none; border-radius: 50%; width: 32px; height: 32px; cursor: pointer; font-size: 16px;">✕</button>
+      <img id="imagePreviewModalImg" src="" style="max-width: 100%; max-height: 85vh; display: block; object-fit: contain;" alt="Preview" />
+    </div>
+  </div>
+
+  <!-- ── TOAST NOTIFICATIONS ────────────────────────────────────── -->
+  <div class="toast-container" id="toastContainer"></div>
+
+  <!-- ── SCRIPTS ────────────────────────────────────────────────── -->
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="js/config.js?v=2.4"></script>
+  <script src="js/auth.js?v=2.4"></script>
+  <script src="js/dashboard.js?v=3.0"></script>
+
+</body>
+</html>

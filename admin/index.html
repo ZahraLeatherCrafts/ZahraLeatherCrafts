@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Admin Login — Zahra Leather Crafts</title>
+  <link rel="stylesheet" href="css/admin.css?v=2.0" />
+  <link rel="icon" type="image/png" href="../assets/icons/logo-transparent.png" />
+
+  <!-- Block search engines from indexing admin pages -->
+  <meta name="robots" content="noindex, nofollow" />
+</head>
+<body class="login-page">
+
+  <div class="login-card">
+    <div class="login-logo">
+      <img src="../assets/icons/logo-transparent.png" alt="Zahra Leather Crafts Logo" class="login-logo-img" />
+    </div>
+    <div class="login-brand">Zahra Leather Crafts</div>
+    <div class="login-subtitle">Admin Panel — Authorized Access Only</div>
+
+    <form id="loginForm" autocomplete="on">
+      <div class="field">
+        <label for="email">Email Address</label>
+        <input
+          type="email"
+          id="email"
+          name="email"
+          placeholder="admin@example.com"
+          autocomplete="email"
+          required
+        />
+      </div>
+
+      <div class="field">
+        <label for="password">Password</label>
+        <input
+          type="password"
+          id="password"
+          name="password"
+          placeholder="••••••••"
+          autocomplete="current-password"
+          required
+        />
+      </div>
+
+      <div class="login-error" id="loginError"></div>
+
+      <button type="submit" class="btn-login" id="loginBtn">
+        Login to Dashboard
+      </button>
+    </form>
+  </div>
+
+  <!-- Supabase SDK -->
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <!-- Your config (URL + key) -->
+  <script src="js/config.js?v=2.0"></script>
+  <!-- Auth logic -->
+  <script src="js/auth.js?v=2.0"></script>
+  <script>
+    // Run login page init
+    initLoginPage();
+  </script>
+</body>
+</html>
