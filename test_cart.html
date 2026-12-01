@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Cart Test</title>
+</head>
+<body>
+    <h1>Cart Test Page</h1>
+    <div id="test-results"></div>
+    
+    <script src="js/data.js"></script>
+    <script src="js/cart.js"></script>
+    <script src="js/app.js"></script>
+    
+    <script>
+        document.addEventListener('DOMContentLoaded', function() {
+            var results = [];
+            
+            // Test 1: ZahraApp exists
+            results.push('1. ZahraApp exists: ' + (typeof window.ZahraApp !== 'undefined'));
+            
+            // Test 2: ZahraCart exists
+            results.push('2. ZahraCart exists: ' + (typeof window.ZahraCart !== 'undefined'));
+            
+            // Test 3: createProductCardHTML exists
+            results.push('3. createProductCardHTML exists: ' + (typeof window.ZahraApp.createProductCardHTML === 'function'));
+            
+            // Test 4: attachQuickOrderListeners exists
+            results.push('4. attachQuickOrderListeners exists: ' + (typeof window.ZahraApp.attachQuickOrderListeners === 'function'));
+            
+            // Test 5: Add item to cart
+            try {
+                if (typeof window.ZahraCart !== 'undefined' && PRODUCTS.length > 0) {
+                    window.ZahraCart.addItem(PRODUCTS[0], 1, '');
+                    var items = window.ZahraCart.getItems();
+                    results.push('5. Add to cart: SUCCESS (items: ' + items.length + ')');
+                } else {
+                    results.push('5. Add to cart: SKIPPED (cart or products not available)');
+                }
+            } catch(e) {
+                results.push('5. Add to cart: ERROR - ' + e.message);
+            }
+            
+            // Test 6: Check for cart drawer elements
+            results.push('6. Cart drawer backdrop exists: ' + (document.getElementById('cartDrawerBackdrop') !== null));
+            results.push('7. Cart items container exists: ' + (document.getElementById('cartDrawerItems') !== null));
+            
+            // Test 7: Check for add to cart buttons
+            var atcButtons = document.querySelectorAll('.js-add-to-cart-btn');
+            results.push('8. Add to cart buttons found: ' + atcButtons.length);
+            
+            // Test 8: Check init
+            results.push('9. ZahraApp.currentLang: ' + (window.ZahraApp ? window.ZahraApp.currentLang : 'N/A'));
+            
+            document.getElementById('test-results').innerHTML = results.join('<br>');
+            console.log(results.join('\n'));
+        });
+    </script>
+</body>
+</html>

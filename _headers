@@ -1,0 +1,13 @@
+/*
+  Baseline production headers for static hosts such as Netlify.
+  Keep CSP in the hosting platform if you need nonce-based enforcement;
+  this site currently uses inline scripts and third-party Supabase CDN assets.
+*/
+  X-Content-Type-Options: nosniff
+  Referrer-Policy: strict-origin-when-cross-origin
+  Permissions-Policy: camera=(self), microphone=(), geolocation=()
+  X-Frame-Options: SAMEORIGIN
+  Strict-Transport-Security: max-age=31536000; includeSubDomains
+
+/admin/*
+  Cache-Control: no-store
