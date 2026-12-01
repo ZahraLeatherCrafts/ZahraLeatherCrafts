@@ -1292,7 +1292,11 @@ function renderOrders() {
     const customerDiscountRow = Number(order.discount_amount) > 0
       ? `<div class="order-pricing-row"><span>Customer discount${order.discount_code ? ` · ${escapeHtml(order.discount_code)}` : ''}${Number(order.discount_percent) > 0 ? ` · ${formatOrderMoney(order.discount_percent)}%` : ''}</span><strong>−${formatOrderMoney(order.discount_amount)} EGP</strong></div>`
       : '';
-    return `<article class="order-admin-card order-admin-card-full" data-order-id="${Number(order.id)}">
+    const hasSavedAdminCode = Boolean(order.admin_discount_code);
+    const savedDiscountFeedback = hasSavedAdminCode
+      ? `<span>✓ Code <strong>${escapeHtml(order.admin_discount_code)}</strong> applied (${formatOrderMoney(adminPercent)}% off products).</span><button type="button" class="btn-clear-discount-code" onclick="clearAdminOrderDiscount(${Number(order.id)}, this)">Remove</button>`
+      : '';
+    return `<article class="order-admin-card order-admin-card-full" data-order-id="${Number(order.id)}" data-validated-code="${escapeHtml(order.admin_discount_code || '')}" data-validated-percent="${hasSavedAdminCode ? escapeHtml(String(adminPercent)) : ''}">
       <header class="order-admin-card-top"><div><strong>${escapeHtml(order.order_number)}</strong><span>${new Date(order.created_at).toLocaleString()}</span></div>
         <select class="order-status-select ${orderStatusClass(order.status)}" data-field="status" aria-label="Order status" onchange="setOrderStatusAppearance(this)">${['Pending', 'Accepted & In Progress', 'Being Shipped', 'Done', 'Cancelled'].map(status => `<option value="${status}" ${order.status === status ? 'selected' : ''}>${status}</option>`).join('')}</select>
       </header>
@@ -1315,7 +1319,18 @@ function renderOrders() {
         <div class="order-pricing-row"><span>Original subtotal</span><strong>${formatOrderMoney(order.subtotal)} EGP</strong></div>
         ${customerDiscountRow}
         <div class="order-pricing-row"><span>Product total after customer discount</span><strong>${formatOrderMoney(order.product_total)} EGP</strong></div>
-        <div class="order-admin-discount-fields"><label>Admin discount code<input class="form-input" data-field="admin_discount_code" value="${escapeHtml(order.admin_discount_code || '')}" placeholder="Optional" /></label><label>Admin discount (%)<input class="form-input" data-field="admin_discount_percent" type="number" min="0" max="100" step="0.01" value="${adminPercent || ''}" placeholder="0" oninput="updateOrderCardTotals(this.closest('.order-admin-card-full'))" /></label></div>
+        <div class="order-admin-discount-fields">
+          <label>Admin discount code
+            <div class="order-discount-code-input-group">
+              <input class="form-input" data-field="admin_discount_code" value="${escapeHtml(order.admin_discount_code || '')}" placeholder="Enter discount code" style="text-transform:uppercase" oninput="onAdminDiscountCodeInput(this.closest('.order-admin-card-full'))" onkeydown="if(event.key==='Enter'){event.preventDefault();applyAdminOrderDiscountCode(${Number(order.id)}, this);}" />
+              <button type="button" class="btn-apply-discount-code" onclick="applyAdminOrderDiscountCode(${Number(order.id)}, this)">Apply</button>
+            </div>
+          </label>
+          <label>Admin discount (%)
+            <input class="form-input" data-field="admin_discount_percent" type="number" min="0" max="100" step="0.01" value="${adminPercent || ''}" placeholder="0" oninput="onAdminDiscountPercentInput(this.closest('.order-admin-card-full'))" />
+          </label>
+        </div>
+        <div class="order-discount-feedback ${hasSavedAdminCode ? 'success' : ''}" data-role="discount-feedback" aria-live="polite" ${hasSavedAdminCode ? '' : 'hidden'}>${savedDiscountFeedback}</div>
         <div class="order-pricing-row"><span>Admin discount amount</span><strong data-role="admin-discount-amount">${formatOrderMoney(adminDiscount)} EGP</strong></div>
         <div class="order-pricing-row"><span>Products after all discounts</span><strong data-role="discounted-product-total">${formatOrderMoney(Math.max(0, Number(order.product_total) - adminDiscount))} EGP</strong></div>
         <label class="order-shipping-field">Shipping fee (EGP)<input class="form-input" data-field="shipping_fee" type="number" min="0" step="0.01" placeholder="Enter fee; blank means not set" value="${shippingIsSaved ? escapeHtml(String(order.shipping_fee)) : ''}" oninput="updateOrderCardTotals(this.closest('.order-admin-card-full'))" /></label>
@@ -1362,11 +1377,219 @@ function updateOrderCardTotals(card) {
   card.querySelector('[data-role="grand-total"]').textContent = grand === null ? 'Set shipping fee to calculate' : formatOrderMoney(grand) + ' EGP';
 }
 
+function showOrderDiscountFeedback(card, type, messageHtml) {
+  const feedbackEl = card && card.querySelector('[data-role="discount-feedback"]');
+  if (!feedbackEl) return;
+  if (!type || !messageHtml) {
+    feedbackEl.hidden = true;
+    feedbackEl.className = 'order-discount-feedback';
+    feedbackEl.innerHTML = '';
+    return;
+  }
+  feedbackEl.className = 'order-discount-feedback ' + type;
+  feedbackEl.innerHTML = messageHtml;
+  feedbackEl.hidden = false;
+}
+
+async function validateAdminDiscountCode(rawCode, orderProductTotal) {
+  const normalizedCode = String(rawCode || '').trim().toUpperCase();
+  if (!normalizedCode) {
+    return { valid: false, reason: 'empty', message: 'Please enter a discount code first.' };
+  }
+  try {
+    const { data: codeRow, error } = await supabaseClient
+      .from('discount_codes')
+      .select('*')
+      .ilike('code', normalizedCode)
+      .maybeSingle();
+    if (error) {
+      return { valid: false, reason: 'error', message: 'Could not verify discount code: ' + error.message };
+    }
+    if (!codeRow) {
+      return { valid: false, reason: 'not_found', message: `Discount code "${normalizedCode}" does not exist.` };
+    }
+    if (codeRow.max_uses !== null && codeRow.max_uses !== undefined && Number(codeRow.used_count || 0) >= Number(codeRow.max_uses)) {
+      return {
+        valid: false,
+        reason: 'usage_limit',
+        message: `Code "${codeRow.code}" is invalid because it reached its maximum usage limit (${Number(codeRow.used_count || 0)}/${Number(codeRow.max_uses)} uses).`
+      };
+    }
+    if (codeRow.valid_until && new Date(codeRow.valid_until) < new Date()) {
+      return {
+        valid: false,
+        reason: 'expired',
+        message: `Code "${codeRow.code}" expired on ${new Date(codeRow.valid_until).toLocaleString()}.`
+      };
+    }
+    if (!codeRow.is_active) {
+      return {
+        valid: false,
+        reason: 'inactive',
+        message: `Code "${codeRow.code}" is currently inactive / disabled.`
+      };
+    }
+    const minCartValue = Number(codeRow.min_cart_value || 0);
+    const total = Number(orderProductTotal) || 0;
+    if (minCartValue > 0 && total < minCartValue) {
+      return {
+        valid: false,
+        reason: 'min_value',
+        message: `Code "${codeRow.code}" requires a minimum products total of ${formatOrderMoney(minCartValue)} EGP (this order is ${formatOrderMoney(total)} EGP).`
+      };
+    }
+    const percent = Number(codeRow.discount_percent);
+    if (!Number.isFinite(percent) || percent <= 0 || percent > 100) {
+      return { valid: false, reason: 'invalid_percent', message: `Code "${codeRow.code}" has an invalid discount percentage.` };
+    }
+    return {
+      valid: true,
+      code: codeRow.code,
+      discount_percent: percent,
+      min_cart_value: minCartValue
+    };
+  } catch (err) {
+    return { valid: false, reason: 'error', message: 'Could not verify discount code: ' + err.message };
+  }
+}
+
+function onAdminDiscountCodeInput(card) {
+  if (!card) return;
+  const codeInput = card.querySelector('[data-field="admin_discount_code"]');
+  const typed = (codeInput ? codeInput.value : '').trim().toUpperCase();
+  const validated = (card.dataset.validatedCode || '').toUpperCase();
+  if (!typed || typed !== validated) {
+    showOrderDiscountFeedback(card, '', '');
+  }
+}
+
+function onAdminDiscountPercentInput(card) {
+  if (!card) return;
+  updateOrderCardTotals(card);
+  const codeInput = card.querySelector('[data-field="admin_discount_code"]');
+  const percentInput = card.querySelector('[data-field="admin_discount_percent"]');
+  const validatedCode = card.dataset.validatedCode || '';
+  const validatedPercent = Number(card.dataset.validatedPercent);
+  const currentPercent = Number(percentInput ? percentInput.value : 0) || 0;
+  if (validatedCode && currentPercent !== validatedPercent) {
+    if (codeInput && codeInput.value.trim().toUpperCase() === validatedCode.toUpperCase()) {
+      codeInput.value = '';
+    }
+    delete card.dataset.validatedCode;
+    delete card.dataset.validatedPercent;
+    showOrderDiscountFeedback(card, '', '');
+  }
+}
+
+async function applyAdminOrderDiscountCode(id, triggerEl) {
+  const card = (triggerEl && triggerEl.closest('.order-admin-card-full')) || document.querySelector(`.order-admin-card-full[data-order-id="${Number(id)}"]`);
+  const order = allOrders.find(item => Number(item.id) === Number(id));
+  if (!card || !order) return false;
+  const codeInput = card.querySelector('[data-field="admin_discount_code"]');
+  const percentInput = card.querySelector('[data-field="admin_discount_percent"]');
+  const applyBtn = card.querySelector('.btn-apply-discount-code');
+  if (!codeInput || !percentInput) return false;
+
+  if (applyBtn) {
+    applyBtn.disabled = true;
+    applyBtn.textContent = 'Checking…';
+  }
+  try {
+    const result = await validateAdminDiscountCode(codeInput.value, Number(order.product_total));
+    if (!result.valid) {
+      showOrderDiscountFeedback(card, 'error', `<span>⚠️ ${escapeHtml(result.message)}</span>`);
+      showToast(result.message, 'error');
+      return false;
+    }
+
+    codeInput.value = result.code;
+    percentInput.value = result.discount_percent;
+    card.dataset.validatedCode = result.code;
+    card.dataset.validatedPercent = String(result.discount_percent);
+    updateOrderCardTotals(card);
+
+    const adminDiscountAmount = Math.round(Number(order.product_total) * result.discount_percent / 100);
+    const discountUpdates = {
+      admin_discount_code: result.code,
+      admin_discount_percent: result.discount_percent,
+      admin_discount_amount: adminDiscountAmount,
+      updated_at: new Date().toISOString()
+    };
+    const { error } = await supabaseClient.from('orders').update(discountUpdates).eq('id', Number(id));
+    if (error) throw error;
+
+    const index = allOrders.findIndex(item => Number(item.id) === Number(id));
+    if (index >= 0) allOrders[index] = { ...allOrders[index], ...discountUpdates };
+
+    showOrderDiscountFeedback(
+      card,
+      'success',
+      `<span>✓ Code <strong>${escapeHtml(result.code)}</strong> applied (${formatOrderMoney(result.discount_percent)}% off products).</span><button type="button" class="btn-clear-discount-code" onclick="clearAdminOrderDiscount(${Number(order.id)}, this)">Remove</button>`
+    );
+    showToast(`Discount code ${result.code} (${result.discount_percent}%) applied.`, 'success');
+    return true;
+  } catch (err) {
+    const msg = 'Could not apply discount code: ' + err.message;
+    showOrderDiscountFeedback(card, 'error', `<span>⚠️ ${escapeHtml(msg)}</span>`);
+    showToast(msg, 'error');
+    return false;
+  } finally {
+    if (applyBtn) {
+      applyBtn.disabled = false;
+      applyBtn.textContent = 'Apply';
+    }
+  }
+}
+
+async function clearAdminOrderDiscount(id, triggerEl) {
+  const card = (triggerEl && triggerEl.closest('.order-admin-card-full')) || document.querySelector(`.order-admin-card-full[data-order-id="${Number(id)}"]`);
+  const order = allOrders.find(item => Number(item.id) === Number(id));
+  if (!card || !order) return;
+  const codeInput = card.querySelector('[data-field="admin_discount_code"]');
+  const percentInput = card.querySelector('[data-field="admin_discount_percent"]');
+  if (codeInput) codeInput.value = '';
+  if (percentInput) percentInput.value = '';
+  delete card.dataset.validatedCode;
+  delete card.dataset.validatedPercent;
+  updateOrderCardTotals(card);
+  showOrderDiscountFeedback(card, '', '');
+  try {
+    const updates = {
+      admin_discount_code: null,
+      admin_discount_percent: 0,
+      admin_discount_amount: 0,
+      updated_at: new Date().toISOString()
+    };
+    const { error } = await supabaseClient.from('orders').update(updates).eq('id', Number(id));
+    if (error) throw error;
+    const index = allOrders.findIndex(item => Number(item.id) === Number(id));
+    if (index >= 0) allOrders[index] = { ...allOrders[index], ...updates };
+    showToast('Admin discount removed.', 'success');
+  } catch (err) {
+    showToast('Could not remove discount: ' + err.message, 'error');
+  }
+}
+
 async function saveOrderCard(id, whatsappWindow = null) {
   const card = document.querySelector(`.order-admin-card-full[data-order-id="${Number(id)}"]`);
   const order = allOrders.find(item => Number(item.id) === Number(id));
   if (!card || !order) { if (whatsappWindow) whatsappWindow.close(); return false; }
   const get = field => card.querySelector(`[data-field="${field}"]`);
+  const rawAdminCode = get('admin_discount_code').value.trim().toUpperCase();
+  if (rawAdminCode && rawAdminCode !== (card.dataset.validatedCode || '').toUpperCase()) {
+    const validation = await validateAdminDiscountCode(rawAdminCode, Number(order.product_total));
+    if (!validation.valid) {
+      showOrderDiscountFeedback(card, 'error', `<span>⚠️ ${escapeHtml(validation.message)}</span>`);
+      showToast(validation.message, 'error');
+      if (whatsappWindow) whatsappWindow.close();
+      return false;
+    }
+    get('admin_discount_code').value = validation.code;
+    get('admin_discount_percent').value = validation.discount_percent;
+    card.dataset.validatedCode = validation.code;
+    card.dataset.validatedPercent = String(validation.discount_percent);
+    updateOrderCardTotals(card);
+  }
   const adminPercent = Number(get('admin_discount_percent').value) || 0;
   const shippingValue = get('shipping_fee').value;
   const shippingFee = shippingValue === '' ? null : Number(shippingValue);
@@ -1393,7 +1616,7 @@ async function saveOrderCard(id, whatsappWindow = null) {
     customer_city: get('customer_city').value.trim() || null,
     customer_address: get('customer_address').value.trim(),
     customer_notes: get('customer_notes').value.trim() || null,
-    admin_discount_code: get('admin_discount_code').value.trim() || null,
+    admin_discount_code: get('admin_discount_code').value.trim().toUpperCase() || null,
     admin_discount_percent: adminPercent,
     admin_discount_amount: adminDiscountAmount,
     shipping_fee: shippingFee,
