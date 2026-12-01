@@ -104,9 +104,29 @@
     const colorBox = document.getElementById('productColorVariants');
     const variants = currentProduct.color_variants || currentProduct.colorVariants || {};
     const rawImages = [currentProduct.image].concat(Array.isArray(currentProduct.gallery) ? currentProduct.gallery : []).filter(Boolean);
-    const variantPhotos = color => Array.isArray(variants[color]) ? variants[color] : (variants[color] && Array.isArray(variants[color].photos) ? variants[color].photos : []);
-    const groupedImages = [currentProduct.image].concat(Object.keys(variants).flatMap(color => variantPhotos(color)), rawImages);
-    const allImages = groupedImages.filter((img, i, arr) => arr.indexOf(img) === i);
+    const variantPhotos = color => {
+      const entry = variants[color];
+      const photos = Array.isArray(entry) ? entry.slice() : (entry && Array.isArray(entry.photos) ? entry.photos.slice() : []);
+      if (entry && !Array.isArray(entry) && entry.main && !photos.includes(entry.main)) photos.unshift(entry.main);
+      return photos;
+    };
+    const colorForImage = {};
+    const orderedVariantGroups = Object.keys(variants).map((color, colorIndex) => {
+      const entry = variants[color];
+      const photos = variantPhotos(color).filter(Boolean);
+      const main = photos.includes(currentProduct.image)
+        ? currentProduct.image
+        : (entry && !Array.isArray(entry) && entry.main && photos.includes(entry.main) ? entry.main : photos[0]);
+      photos.forEach(photo => { colorForImage[photo] = color; });
+      return { color, colorIndex, main, photos, rank: rawImages.indexOf(main) };
+    });
+    orderedVariantGroups.sort((a, b) => (a.rank < 0 ? Number.MAX_SAFE_INTEGER : a.rank) - (b.rank < 0 ? Number.MAX_SAFE_INTEGER : b.rank) || a.colorIndex - b.colorIndex);
+    const orderedVariantImages = orderedVariantGroups.flatMap(group => group.main
+      ? [group.main].concat(group.photos.filter(photo => photo !== group.main))
+      : group.photos);
+    const coverBelongsToColor = !!(currentProduct.image && colorForImage[currentProduct.image]);
+    const groupedImages = (currentProduct.image && !coverBelongsToColor ? [currentProduct.image] : []).concat(orderedVariantImages, rawImages);
+    const allImages = groupedImages.filter((img, i, arr) => img && arr.indexOf(img) === i);
     mainImg.src = allImages[0] || currentProduct.image;
     mainImg.alt = currentProduct.name_en;
 
@@ -114,7 +134,7 @@
 
     thumbsRow.innerHTML = galleryImages.map(function (imgSrc, idx) {
       return `
-        <div class="thumb-item ${idx === 0 ? 'active' : ''}" data-src="${imgSrc}">
+        <div class="thumb-item ${idx === 0 ? 'active' : ''}" data-src="${imgSrc}" data-color="${colorForImage[imgSrc] || ''}">
           <img src="${imgSrc}" alt="Thumbnail ${idx + 1}" />
         </div>
       `;
@@ -124,6 +144,11 @@
       thumb.addEventListener('click', function () {
         thumbsRow.querySelectorAll('.thumb-item').forEach(function (t) { t.classList.remove('active'); });
         thumb.classList.add('active');
+          if (thumb.dataset.color && colorBox) {
+            colorBox.querySelectorAll('.product-color-swatch').forEach(function (swatch) {
+              swatch.classList.toggle('active', swatch.dataset.color === thumb.dataset.color);
+            });
+          }
         const newSrc = thumb.getAttribute('data-src');
         mainImg.style.opacity = '0.4';
         setTimeout(function () {
@@ -136,10 +161,11 @@
     if (colorBox) {
       const colors = Object.keys(variants).filter(color => variantPhotos(color).length);
       colorBox.hidden = colors.length === 0;
+      const firstGalleryColor = orderedVariantGroups.length ? orderedVariantGroups[0].color : colors[0];
       colorBox.innerHTML = colors.map(function (color, idx) {
         const entry = variants[color];
         const hex = entry && !Array.isArray(entry) && entry.hex ? entry.hex : swatchColor(color, idx);
-        return `<button type="button" class="product-color-swatch ${idx === 0 ? 'active' : ''}" data-color="${color}" title="${color}" aria-label="${color}"><span style="background:${hex}"></span><em>${color}</em></button>`;
+        return `<button type="button" class="product-color-swatch ${color === firstGalleryColor ? 'active' : ''}" data-color="${color}" title="${color}" aria-label="${color}"><span style="background:${hex}"></span><em>${color}</em></button>`;
       }).join('');
       colorBox.querySelectorAll('.product-color-swatch').forEach(function (button) {
         button.addEventListener('click', function () {
@@ -224,7 +250,9 @@
       addToCartBtn.dataset.listenerAttached = '1';
       addToCartBtn.addEventListener('click', function () {
         if (!currentProduct || currentProduct.is_out_of_stock === true || currentProduct.isOutOfStock === true || !window.ZahraCart) return;
-        window.ZahraCart.addItem(currentProduct, currentQty, '');
+        const selectedColor = document.querySelector('#productColorVariants .product-color-swatch.active');
+        const variant = selectedColor ? 'Color: ' + selectedColor.dataset.color : '';
+        window.ZahraCart.addItem(currentProduct, currentQty, '', null, variant);
         const lang = window.ZahraApp.currentLang;
         const productName = lang === 'ar' ? currentProduct.name_ar : currentProduct.name_en;
         if (window.ZahraApp && typeof window.ZahraApp.showAddedToCartToast === 'function') {
