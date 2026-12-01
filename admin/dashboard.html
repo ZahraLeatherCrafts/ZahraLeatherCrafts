@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <title>Admin Dashboard — Zahra Leather Crafts</title>
-  <link rel="stylesheet" href="css/admin.css?v=3.0" />
+  <link rel="stylesheet" href="css/admin.css?v=3.1" />
   <link rel="icon" type="image/png" href="../assets/icons/logo-transparent.png" />
   <meta name="robots" content="noindex, nofollow" />
 </head>
@@ -41,6 +41,9 @@
       <span>⭐</span>
       <span>Reviews</span>
       <span class="admin-nav-badge" id="navPendingReviewsBadge" style="display:none">0</span>
+    </button>
+    <button type="button" class="admin-nav-btn" data-section="section-orders" onclick="switchDashboardSection('section-orders')">
+      <span>📦</span><span>Orders</span><span class="admin-nav-badge" id="navOrdersBadge" style="display:none">0</span>
     </button>
     <button type="button" class="admin-nav-btn" data-section="section-discounts" onclick="switchDashboardSection('section-discounts')">
       <span>🏷️</span>
@@ -195,6 +198,36 @@
     </section>
 
     <!-- ══════════════ SECTION 3: DISCOUNT CODES MANAGEMENT ══════════════ -->
+    <section id="section-orders" class="dashboard-section" style="display:none">
+      <div class="search-and-action">
+        <div class="search-box">
+          <svg class="search-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
+          <input type="search" id="ordersSearchInput" placeholder="Search order ID, customer name, or phone…" autocomplete="off" />
+        </div>
+        <button class="btn-reload" onclick="loadOrders()" title="Refresh orders">↻ Refresh</button>
+      </div>
+      <div class="filter-chips-wrapper"><div class="filter-chips" id="orderStatusChips">
+        <button class="chip active" data-order-status="all" onclick="filterOrdersByStatus('all')">All</button>
+        <button class="chip" data-order-status="Pending" onclick="filterOrdersByStatus('Pending')">Pending</button>
+        <button class="chip" data-order-status="Accepted &amp; In Progress" onclick="filterOrdersByStatus('Accepted & In Progress')">Accepted &amp; In Progress</button>
+        <button class="chip" data-order-status="Being Shipped" onclick="filterOrdersByStatus('Being Shipped')">Being Shipped</button>
+        <button class="chip" data-order-status="Done" onclick="filterOrdersByStatus('Done')">Done</button>
+        <button class="chip" data-order-status="Cancelled" onclick="filterOrdersByStatus('Cancelled')">Cancelled</button>
+      </div></div>
+      <div class="results-header"><span class="results-count" id="ordersCount">Loading orders…</span></div>
+      <div id="ordersLoadingState" class="loading-state" style="display:none"><div class="app-spinner"></div><p>Loading orders…</p></div>
+      <div id="ordersEmptyState" class="empty-state" style="display:none"><div class="empty-icon">📦</div><h3>No orders found</h3><p>Customer orders will appear here after checkout.</p></div>
+      <div class="orders-grid" id="ordersContainer"></div>
+      <div class="modal-backdrop" id="orderDetailModal" style="z-index:1100" onclick="if(event.target===this)closeOrderModal()">
+        <div class="order-modal admin-order-modal" role="dialog" aria-modal="true" aria-labelledby="orderModalTitle">
+          <div class="modal-header"><div><h3 id="orderModalTitle">Order details</h3><p id="orderModalCreated"></p></div><button type="button" class="btn-modal-close" onclick="closeOrderModal()" aria-label="Close">×</button></div>
+          <form id="orderEditForm" onsubmit="saveOrderEdits(event)"><div class="modal-body" id="orderModalBody"></div>
+            <div class="modal-footer"><button type="button" class="btn-modal-cancel" onclick="closeOrderModal()">Close</button><button type="submit" class="btn-modal-save" id="saveOrderBtn">Save order</button></div>
+          </form>
+        </div>
+      </div>
+    </section>
+
     <section id="section-discounts" class="dashboard-section" style="display:none">
       <div class="search-and-action">
         <div class="search-box">
@@ -722,7 +755,7 @@
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="js/config.js?v=2.4"></script>
   <script src="js/auth.js?v=2.4"></script>
-  <script src="js/dashboard.js?v=3.0"></script>
+  <script src="js/dashboard.js?v=3.1"></script>
 
 </body>
 </html>
