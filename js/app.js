@@ -642,43 +642,71 @@
     },
 
     submitCartOrder: async function () {
-      var lang = this.currentLang, dict = TRANSLATIONS[lang], isAr = lang === 'ar';
+      var lang = this.currentLang, isAr = lang === 'ar';
       var g = function (id) { var el = document.getElementById(id); return el ? el.value.trim() : ''; };
       var customerName = g('checkoutFullName');
       var customerPhone = g('checkoutPhone');
       var customerSecondaryPhone = g('checkoutSecondaryPhone');
       var customerAddress = g('checkoutAddress');
       var customerNotes = g('checkoutNotes');
-      if (!customerName || !customerPhone || !customerSecondaryPhone || !customerAddress) { alert(dict.validationAlert); return; }
-      var cur = isAr ? SITE_CONFIG.currency_ar : SITE_CONFIG.currency_en;
-      var appliedCoupon = window.ZahraCart.getAppliedCoupon();
-
-      if (appliedCoupon && appliedCoupon.code && window.zahraSupabaseClient) {
-        var redemption = await window.zahraSupabaseClient.rpc('redeem_discount_code', { p_code: appliedCoupon.code });
-        if (redemption.error || !redemption.data || redemption.data.redeemed !== true) {
-          window.ZahraCart.removeCoupon();
-          this.updateCartUI();
-          alert(isAr ? ((redemption.data && redemption.data.message_ar) || 'كود الخصم لم يعد متاحاً.') : ((redemption.data && redemption.data.message) || 'This discount code is no longer available.'));
-          return;
-        }
+      if (!customerName || !customerPhone || !customerSecondaryPhone || !customerAddress) {
+        alert(TRANSLATIONS[lang].validationAlert);
+        return;
       }
 
-      var msg = dict.waCartOrderMsg({
-        items: window.ZahraCart.getItems(),
-        subtotal: window.ZahraCart.getSubtotal(),
-        discountAmount: window.ZahraCart.getDiscountAmount(),
-        coupon: window.ZahraCart.getAppliedCoupon(),
-        total: window.ZahraCart.getTotal(),
-        currency: cur, customerName: customerName,
-        customerPhone: customerPhone,
-        customerSecondaryPhone: customerSecondaryPhone,
-        customerAddress: customerAddress, customerNotes: customerNotes, isAr: isAr
-      });
-      window.open('https://wa.me/' + SITE_CONFIG.whatsappDigits + '?text=' + encodeURIComponent(msg), '_blank');
-      window.ZahraCart.clearCart();
-      this.closeCheckoutModal();
-    },
+      var appliedCoupon = window.ZahraCart.getAppliedCoupon();
+      var button = document.querySelector('#cartCheckoutForm button[type="submit"], #cartCheckoutForm .btn-modal-submit');
+      var feedback = document.querySelector('#cartCheckoutBackdrop .modal-disclaimer');
+      if (!feedback && button) {
+        feedback = document.createElement('p');
+        feedback.className = 'checkout-order-feedback';
+        button.parentElement.parentElement.insertBefore(feedback, button.parentElement);
+      }
+      var originalButtonText = button ? button.innerHTML : '';
+      if (button) { button.disabled = true; button.textContent = isAr ? 'جارٍ حفظ الطلب…' : 'Saving your order…'; }
+      if (feedback) feedback.textContent = isAr ? 'جارٍ حفظ طلبك بأمان قبل فتح واتساب…' : 'Saving your order securely before opening WhatsApp…';
 
+      try {
+        var client = window.zahraSupabaseClient;
+        if (!client) throw new Error('The order service is unavailable. Please try again shortly.');
+        var payload = {
+          customer_name: customerName,
+          customer_phone: customerPhone,
+          customer_secondary_phone: customerSecondaryPhone,
+          customer_address: customerAddress,
+          customer_city: g('checkoutCity'),
+          customer_notes: customerNotes,
+          discount_code: appliedCoupon && appliedCoupon.code ? appliedCoupon.code : null,
+          items: window.ZahraCart.getItems().map(function (item) {
+            return { id: item.id, qty: item.qty, custom_note: item.customNote || '', variant: item.variant || '' };
+          })
+        };
+        var result = await client.rpc('create_customer_order', { p_order: payload });
+        if (result.error) throw result.error;
+        var order = result.data;
+        if (!order || !order.order_number) throw new Error('The order number was not returned. Please contact the workshop before resubmitting.');
+
+        if (feedback) feedback.textContent = isAr
+          ? 'طلبك (' + order.order_number + ') قيد المعالجة! جارٍ تحويلك إلى واتساب للتأكيد، وسنتواصل معك قريباً.'
+          : 'Your order (#' + order.order_number + ') is being processed! Redirecting you to WhatsApp to confirm—we will contact you shortly.';
+        var message = isAr
+          ? 'مرحباً، أود تأكيد طلبي رقم ' + order.order_number + '.'
+          : 'Hello, I would like to confirm my order #' + order.order_number + '.';
+        if (button) button.textContent = isAr ? 'تم حفظ الطلب — جارٍ التحويل…' : 'Order saved — redirecting…';
+        window.ZahraCart.clearCart();
+        setTimeout(function () {
+          window.location.href = 'https://wa.me/' + SITE_CONFIG.whatsappDigits + '?text=' + encodeURIComponent(message);
+        }, 900);
+      } catch (error) {
+        console.error('[Zahra checkout] Order save failed:', error);
+        if (appliedCoupon && /discount code/i.test(error.message || '')) {
+          window.ZahraCart.removeCoupon();
+          this.renderCheckoutSummary();
+        }
+        if (feedback) feedback.textContent = (isAr ? 'تعذر حفظ الطلب: ' : 'We could not save your order: ') + (error.message || 'Please try again.');
+        if (button) { button.disabled = false; button.innerHTML = originalButtonText; }
+      }
+    },
     showAddedToCartToast: function (productName) {
       var toast = document.getElementById('cartToastNotif');
       if (!toast) return;
