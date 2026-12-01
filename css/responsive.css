@@ -377,8 +377,8 @@
 }
 
 @media (min-width: 641px) {
-  /* Shrink-wrap the desktop/tablet frame tightly to the photo's natural aspect ratio
-     while keeping it within the viewport, without altering mobile. */
+  /* Shrink-wrap the desktop/tablet frame tightly to the photo's natural aspect ratio,
+     aligned flush with the thumbnail strip and color swatches beneath it. */
   .product-main-image {
     aspect-ratio: auto;
     width: fit-content;
@@ -386,8 +386,7 @@
     height: auto;
     max-height: min(560px, calc(100vh - 240px));
     max-height: min(560px, calc(100dvh - 240px));
-    margin-left: auto;
-    margin-right: auto;
+    margin-inline: 0;
   }
 
   .product-main-image img {
@@ -405,13 +404,24 @@
    Breakpoints: Mobile Phones (max-width: 640px)
    ========================================================================== */
 @media (max-width: 640px) {
-  /* Keep uploaded photos fully visible in the mobile gallery and limit the
-     square frame so it does not dominate the phone viewport. */
+  /* Shrink-wrap the mobile gallery frame tightly to each photo's aspect ratio
+     so there are no empty top/bottom or side bars, while capping height at 58svh. */
   .product-main-image {
+    aspect-ratio: auto;
+    width: fit-content;
+    max-width: 100%;
+    height: auto;
     max-height: 58svh;
+    margin-left: auto;
+    margin-right: auto;
   }
 
   .product-main-image img {
+    display: block;
+    width: auto;
+    height: auto;
+    max-width: 100%;
+    max-height: 58svh;
     object-fit: contain;
   }
 
