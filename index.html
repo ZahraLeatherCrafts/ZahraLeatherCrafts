@@ -9,9 +9,9 @@
     content="Zahra Leather Crafts in Alexandria, Egypt — Handcrafted bags, wallets, passport holders, belts, and bespoke leather goods with custom name and calligraphy engravings." />
 
   <!-- Stylesheets -->
-  <link rel="stylesheet" href="css/style.css?v=3.0" />
+  <link rel="stylesheet" href="css/style.css?v=3.4" />
   <link rel="stylesheet" href="css/rtl.css" />
-  <link rel="stylesheet" href="css/responsive.css?v=4.0" />
+  <link rel="stylesheet" href="css/responsive.css?v=4.2" />
   <link rel="icon" type="image/png" href="assets/icons/logo-transparent.png" />
 </head>
 
@@ -713,17 +713,19 @@
       <div class="modal-body">
         <form id="customOrderForm">
           <div class="form-group">
-            <label for="customOrderImage" class="form-label" data-i18n="customOrderImageLabel">صورة المنتج أو التصميم
+            <label for="customOrderImage" class="form-label" data-i18n="customOrderImageLabel">صور المنتج أو التصميم
               المطلوب *</label>
             <label for="customOrderImage" class="custom-upload-box">
-              <input type="file" id="customOrderImage" accept="image/*" required />
+              <input type="file" id="customOrderImage" accept="image/*" multiple />
               <span class="custom-upload-icon">＋</span>
-              <span data-i18n="customOrderImagePrompt">اختر صورة من جهازك</span>
-              <small data-i18n="customOrderImageHelp">سترفق الصورة بنفسك في محادثة واتساب بعد فتحها.</small>
+              <span data-i18n="customOrderImagePrompt">اختر صورة أو أكثر من جهازك</span>
+              <small data-i18n="customOrderImageHelp">يمكنك رفع حتى 10 صور مرجعية لإرسالها مباشرة مع طلبك.</small>
             </label>
             <div class="custom-image-preview" id="customImagePreview" hidden>
-              <img id="customImagePreviewImg" alt="Selected custom product reference" />
-              <span id="customImageFileName"></span>
+              <div class="custom-image-preview-header">
+                <span id="customImageCount"></span>
+              </div>
+              <div class="custom-image-preview-grid" id="customImagePreviewGrid"></div>
             </div>
           </div>
 
@@ -735,18 +737,21 @@
               placeholder="نوع القطعة، الشكل، الجيوب، النقوش، الاسم أو الخط المطلوب..."></textarea>
           </div>
 
-          <div class="custom-order-fields-row">
-            <div class="form-group">
-              <label for="customOrderColor" class="form-label" data-i18n="customOrderColorLabel">اللون *</label>
-              <input type="text" id="customOrderColor" class="form-input" required
-                data-i18n-placeholder="customOrderColorPlaceholder" placeholder="مثال: بني عسلي" />
+          <div class="form-group">
+            <label class="form-label" data-i18n="customOrderColorLabel">اللون *</label>
+            <input type="hidden" id="customOrderColor" value="" />
+            <div class="custom-color-palette" id="customColorPalette" role="radiogroup" aria-label="Color palette"></div>
+            <div class="custom-color-selected-bar" id="customColorSelectedBar">
+              <span class="custom-color-selected-dot" id="customColorSelectedDot" hidden></span>
+              <span class="custom-color-selected-text" id="customColorSelectedText" data-i18n="customOrderColorPrompt">اختر اللون المطلوب من لوحة الألوان أو حدد درجة مخصصة</span>
             </div>
-            <div class="form-group">
-              <label for="customOrderDimensions" class="form-label" data-i18n="customOrderDimensionsLabel">المقاسات
-                *</label>
-              <input type="text" id="customOrderDimensions" class="form-input" required
-                data-i18n-placeholder="customOrderDimensionsPlaceholder" placeholder="الطول × العرض × الارتفاع" />
-            </div>
+          </div>
+
+          <div class="form-group">
+            <label for="customOrderDimensions" class="form-label" data-i18n="customOrderDimensionsLabel">المقاسات
+              *</label>
+            <input type="text" id="customOrderDimensions" class="form-input" required
+              data-i18n-placeholder="customOrderDimensionsPlaceholder" placeholder="الطول × العرض × الارتفاع" />
           </div>
 
           <div class="form-group">
@@ -780,15 +785,11 @@
               placeholder="نوع الجلد، لون الخيط، الموعد المطلوب، أو أي ملاحظات أخرى"></textarea>
           </div>
 
-          <button type="submit" class="btn-modal-submit">
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-              <path
-                d="M12.04 2c-5.46 0-9.91 4.45-9.91 9.91 0 1.75.46 3.45 1.32 4.95L2.05 22l5.25-1.38c1.45.79 3.08 1.21 4.74 1.21 5.46 0 9.91-4.45 9.91-9.91 0-2.65-1.03-5.14-2.9-7.01A9.82 9.82 0 0012.04 2z" />
-            </svg>
-            <span data-i18n="customOrderSendBtn">إرسال الطلب عبر واتساب</span>
+          <p class="checkout-order-feedback" id="customOrderFeedback" hidden></p>
+          <button type="submit" class="btn-primary" id="customOrderSubmitBtn" style="width: 100%; margin-top: 10px;">
+            <span data-i18n="customOrderSendBtn">إرسال الطلب المخصص</span>
           </button>
-          <p class="modal-disclaimer" data-i18n="customOrderDisclaimer">سيفتح واتساب مع تفاصيل طلبك. أرفق الصورة
-            المختارة في المحادثة لإكمال الطلب.</p>
+          <p class="modal-disclaimer" data-i18n="customOrderDisclaimer">سيتم حفظ طلبك المخصص مع الصور لإرسال التسعير وتفاصيل الشحن لك.</p>
         </form>
       </div>
     </div>
@@ -861,9 +862,9 @@
 
   <!-- Scripts -->
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-  <script src="js/data.js?v=3.0"></script>
-  <script src="js/cart.js?v=3.0"></script>
-  <script src="js/app.js?v=3.0"></script>
+  <script src="js/data.js?v=3.2"></script>
+  <script src="js/cart.js?v=3.1"></script>
+  <script src="js/app.js?v=3.5"></script>
   <script src="js/supabase-client.js?v=3.0"></script>
   <script src="js/reviews.js?v=3.0"></script>
   <script>
