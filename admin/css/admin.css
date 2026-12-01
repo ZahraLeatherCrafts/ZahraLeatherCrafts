@@ -62,13 +62,27 @@ body.modal-open {
   overflow: hidden;
 }
 
+/* Homepage botanical sprig texture applied across all admin dashboard pages */
+body.admin-app {
+  min-height: 100vh;
+  background-color: var(--bg-page);
+  background-image: url('../../assets/images/home-small-sprig-texture.png');
+  background-attachment: fixed;
+  background-position: center top;
+  background-repeat: repeat;
+  background-size: clamp(520px, 48vw, 700px) auto;
+}
+
 /* ── LOGIN PAGE STYLING ───────────────────────────────────────── */
 .login-page {
   display: flex;
   align-items: center;
   justify-content: center;
   min-height: 100vh;
-  background: linear-gradient(135deg, #1c1a17 0%, #29241f 60%, #3d3228 100%);
+  background:
+    url('../../assets/images/home-small-sprig-texture.png') center top / clamp(520px, 48vw, 700px) auto repeat,
+    linear-gradient(135deg, #1c1a17 0%, #29241f 60%, #3d3228 100%);
+  background-attachment: fixed, scroll;
   padding: 20px;
 }
 
@@ -1640,7 +1654,20 @@ body.modal-open {
 .order-pricing-row { display:flex; justify-content:space-between; gap:14px; padding:8px 0; border-bottom:1px solid var(--border-light); font-size:13px; }
 .order-pricing-row span { color:var(--text-muted); }
 .order-pricing-row strong { color:var(--text-main); }
-.order-admin-discount-fields { display:grid; grid-template-columns:1fr 180px; gap:12px; margin:14px 0 4px; }
+.order-admin-discount-fields { display:grid; grid-template-columns:1fr 180px; gap:12px; margin:14px 0 6px; align-items:end; }
+.order-discount-code-input-group { display:flex; gap:8px; align-items:stretch; }
+.order-discount-code-input-group .form-input { flex:1; min-width:0; }
+.order-inline-section .form-input { padding:9px 11px; border:1.5px solid var(--border-subtle); border-radius:var(--radius-sm); font-size:14px; color:var(--text-main); background:#fff; font-family:inherit; outline:none; transition:border-color .15s, box-shadow .15s; }
+.order-inline-section .form-input:focus { border-color:var(--primary); box-shadow:0 0 0 3px var(--primary-glow); }
+.btn-apply-discount-code { padding:0 16px; min-height:38px; border:none; border-radius:var(--radius-sm); background:var(--primary); color:#fff; font-size:13px; font-weight:700; cursor:pointer; white-space:nowrap; transition:background .15s, opacity .15s; }
+.btn-apply-discount-code:hover { background:var(--primary-hover); }
+.btn-apply-discount-code:disabled { opacity:0.65; cursor:wait; }
+.order-discount-feedback { display:flex; align-items:center; justify-content:space-between; gap:10px; margin:4px 0 8px; padding:9px 12px; border-radius:var(--radius-sm); font-size:12px; font-weight:600; line-height:1.4; }
+.order-discount-feedback[hidden] { display:none !important; }
+.order-discount-feedback.success { background:var(--success-bg); color:#1f7a4a; border:1px solid rgba(45,157,97,0.28); }
+.order-discount-feedback.error { background:var(--danger-bg); color:var(--danger); border:1px solid rgba(203,68,55,0.28); }
+.btn-clear-discount-code { background:none; border:1px solid rgba(31,122,74,0.35); color:#1f7a4a; padding:3px 9px; border-radius:var(--radius-full); font-size:11px; font-weight:700; cursor:pointer; flex-shrink:0; }
+.btn-clear-discount-code:hover { background:rgba(31,122,74,0.1); }
 .order-shipping-field { margin-top:14px; }
 .order-grand-total { margin-top:8px; padding-top:13px; font-size:15px; }
 .order-note-field { width:100%; }
