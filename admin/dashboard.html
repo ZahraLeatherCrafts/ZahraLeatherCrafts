@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <title>Admin Dashboard — Zahra Leather Crafts</title>
-  <link rel="stylesheet" href="css/admin.css?v=3.8" />
+  <link rel="stylesheet" href="css/admin.css?v=4.2" />
   <link rel="icon" type="image/png" href="../assets/icons/logo-transparent.png" />
   <meta name="robots" content="noindex, nofollow" />
 </head>
@@ -402,12 +402,19 @@
               <div id="colorVariantsOptions" class="color-variants-options" hidden>
                 <small class="color-order-help">Use the color arrows to order color groups. Use photo arrows to order photos within each color. The selected cover stays first.</small>
                 <div id="colorVariantsList" class="color-variants-list"></div>
-                <div class="add-color-row">
-                  <input type="color" id="newColorValue" value="#6b3f27" aria-label="Choose color" />
-                  <input type="text" id="newColorName" placeholder="Color name, e.g. Brown" />
-                  <button type="button" class="btn-add-url" onclick="addColorVariant()">Add color</button>
+                <div class="admin-color-picker-panel">
+                  <div class="admin-color-palette-header">
+                    <span>Choose from palette or custom shade</span>
+                    <span class="admin-color-hex-badge" id="adminSelectedColorHex">#7C3A16</span>
+                  </div>
+                  <div class="admin-color-palette" id="adminColorPalette" role="radiogroup" aria-label="Color palette"></div>
+                  <div class="add-color-row">
+                    <span class="admin-selected-color-dot" id="adminSelectedColorDot" style="background:#7C3A16"></span>
+                    <input type="text" id="newColorName" placeholder="Color name, e.g. Cognac Brown" onkeydown="if(event.key==='Enter'){event.preventDefault();addColorVariant();}" />
+                    <button type="button" class="btn-add-url" onclick="addColorVariant()">＋ Add color</button>
+                  </div>
                 </div>
-                <small>Add each color, then assign it to photos below.</small>
+                <small class="color-variants-footnote">Pick a swatch or custom shade, edit the name if needed, click Add color, then assign it to photos below.</small>
               </div>
             </div>
 
@@ -756,7 +763,7 @@
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="js/config.js?v=2.4"></script>
   <script src="js/auth.js?v=2.4"></script>
-  <script src="js/dashboard.js?v=3.7"></script>
+  <script src="js/dashboard.js?v=4.3"></script>
 
 </body>
 </html>
