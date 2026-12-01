@@ -1195,6 +1195,7 @@ const TRANSLATIONS = {
 
     // Footer
     footerBlurb: "علامة مصرية متخصصة في المشغولات والمنتجات الجلدية الطبيعية المصنوعة يدويًا بالكامل في الإسكندرية. تفصيل، تطريز، وحفر أسماء حسب الطلب لتدوم معك مدى الحياة.",
+    footerBrandDesc: "علامة مصرية متخصصة في المشغولات والمنتجات الجلدية الطبيعية المصنوعة يدويًا بالكامل في الإسكندرية. تفصيل، تطريز، وحفر أسماء حسب الطلب لتدوم معك مدى الحياة.",
     footerQuickLinks: "روابط سريعة",
     footerCategories: "الفئات",
     footerContactTitle: "معلومات التواصل",
@@ -1485,6 +1486,7 @@ ${p.customNotes ? p.customNotes : "لا يوجد تخصيص إضافي"}
 
     // Footer
     footerBlurb: "A master-crafted Egyptian brand specializing in 100% genuine handmade leather goods based in Alexandria. Custom engravings, Arabic calligraphy, and personalized gifts made to last a lifetime.",
+    footerBrandDesc: "A master-crafted Egyptian brand specializing in 100% genuine handmade leather goods based in Alexandria. Custom engravings, Arabic calligraphy, and personalized gifts made to last a lifetime.",
     footerQuickLinks: "Quick Links",
     footerCategories: "Categories",
     footerContactTitle: "Contact Info",
