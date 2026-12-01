@@ -376,6 +376,31 @@
   }
 }
 
+@media (min-width: 641px) {
+  /* Shrink-wrap the desktop/tablet frame tightly to the photo's natural aspect ratio
+     while keeping it within the viewport, without altering mobile. */
+  .product-main-image {
+    aspect-ratio: auto;
+    width: fit-content;
+    max-width: 100%;
+    height: auto;
+    max-height: min(560px, calc(100vh - 240px));
+    max-height: min(560px, calc(100dvh - 240px));
+    margin-left: auto;
+    margin-right: auto;
+  }
+
+  .product-main-image img {
+    display: block;
+    width: auto;
+    height: auto;
+    max-width: 100%;
+    max-height: min(560px, calc(100vh - 240px));
+    max-height: min(560px, calc(100dvh - 240px));
+    object-fit: contain;
+  }
+}
+
 /* ==========================================================================
    Breakpoints: Mobile Phones (max-width: 640px)
    ========================================================================== */
