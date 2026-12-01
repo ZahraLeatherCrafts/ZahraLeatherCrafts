@@ -656,7 +656,7 @@
 
       var appliedCoupon = window.ZahraCart.getAppliedCoupon();
       var button = document.querySelector('#cartCheckoutForm button[type="submit"], #cartCheckoutForm .btn-modal-submit');
-      var feedback = document.querySelector('#cartCheckoutBackdrop .modal-disclaimer');
+      var feedback = document.querySelector('#cartCheckoutBackdrop .checkout-order-feedback, #cartCheckoutBackdrop .modal-disclaimer');
       if (!feedback && button) {
         feedback = document.createElement('p');
         feedback.className = 'checkout-order-feedback';
