@@ -1872,6 +1872,16 @@ img {
 }
 
 /* Guarantee & Specs Accordion */
+.checkout-order-feedback {
+  color: var(--leather-espresso);
+  background: var(--bg-surface-soft);
+  border-radius: var(--radius-sm);
+  margin-top: 14px;
+  padding: 10px 12px;
+  font-size: 0.9rem;
+  line-height: 1.5;
+}
+
 .specs-card {
   background: var(--bg-surface);
   border: 1px solid var(--border-subtle);
@@ -1882,14 +1892,18 @@ img {
 
 .spec-item {
   display: flex;
-  margin-bottom: 12px;
+  flex-direction: column;
+  gap: 4px;
+  margin-bottom: 14px;
   font-size: 0.92rem;
+}
+
+.spec-item:last-child {
+  margin-bottom: 0;
 }
 
 .spec-label {
   font-weight: 700;
-  width: 180px;
-  flex-shrink: 0;
   color: var(--leather-espresso);
 }
 
