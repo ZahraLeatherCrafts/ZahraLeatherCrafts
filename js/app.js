@@ -163,14 +163,182 @@
       var form = document.getElementById('customOrderForm');
       var imageInput = document.getElementById('customOrderImage');
       var preview = document.getElementById('customImagePreview');
-      var previewImg = document.getElementById('customImagePreviewImg');
-      var fileName = document.getElementById('customImageFileName');
+      var previewGrid = document.getElementById('customImagePreviewGrid');
+      var countEl = document.getElementById('customImageCount');
+      var feedbackEl = document.getElementById('customOrderFeedback');
+      var submitBtn = document.getElementById('customOrderSubmitBtn');
+      var colorHiddenInput = document.getElementById('customOrderColor');
+      var colorPaletteEl = document.getElementById('customColorPalette');
+      var colorDotEl = document.getElementById('customColorSelectedDot');
+      var colorTextEl = document.getElementById('customColorSelectedText');
       if (!openBtn || !backdrop || !form || !imageInput) return;
 
       var self = this;
-      var previewUrl = '';
+      var selectedFiles = [];
+      var previewUrls = [];
+      var selectedColorState = null;
+
+      var LEATHER_PALETTE = [
+        { hex: '#B66E36', en: 'Tan / Honey', ar: 'عسلي / تان' },
+        { hex: '#7C3A16', en: 'Cognac', ar: 'كونياك' },
+        { hex: '#3E2214', en: 'Espresso', ar: 'بني داكن إسبريسو' },
+        { hex: '#1A1715', en: 'Black', ar: 'أسود' },
+        { hex: '#6E1E2A', en: 'Burgundy', ar: 'نبيتي برغندي' },
+        { hex: '#A3321E', en: 'Red', ar: 'أحمر' },
+        { hex: '#C85A3B', en: 'Coral Rust', ar: 'مرجاني / صدئ' },
+        { hex: '#C68038', en: 'Camel Amber', ar: 'جملي عنبري' },
+        { hex: '#D6C2A8', en: 'Champagne Beige', ar: 'بيج شامبين' },
+        { hex: '#E4D2B8', en: 'Natural Cream', ar: 'كريمي طبيعي' },
+        { hex: '#1E5646', en: 'Green', ar: 'أخضر' },
+        { hex: '#556B2F', en: 'Olive', ar: 'زيتي' },
+        { hex: '#147B7F', en: 'Turquoise', ar: 'فيروزي' },
+        { hex: '#1E3A5F', en: 'Navy', ar: 'أزرق كحلي' },
+        { hex: '#4A667E', en: 'Slate Blue', ar: 'أزرق رمادي' },
+        { hex: '#6B4C7A', en: 'Purple', ar: 'بنفسجي ملكي' },
+        { hex: '#C4A4D4', en: 'Lilac', ar: 'ليلكي فاتح' },
+        { hex: '#4A4E54', en: 'Charcoal', ar: 'رمادي فحمي' }
+      ];
+
+      function updateSelectedColorUI() {
+        var isAr = self.currentLang === 'ar';
+        if (!selectedColorState) {
+          if (colorHiddenInput) colorHiddenInput.value = '';
+          if (colorDotEl) colorDotEl.hidden = true;
+          if (colorTextEl) {
+            colorTextEl.classList.remove('is-selected');
+            colorTextEl.textContent = (TRANSLATIONS[self.currentLang] && TRANSLATIONS[self.currentLang].customOrderColorPrompt) ||
+              (isAr ? 'اختر اللون المطلوب من لوحة الألوان أو حدد درجة مخصصة' : 'Choose a color from the palette or pick any custom shade');
+          }
+          return;
+        }
+        var label = selectedColorState.isCustom
+          ? (isAr ? 'درجة مخصصة' : 'Custom shade')
+          : (isAr ? selectedColorState.ar : selectedColorState.en);
+        var formattedValue = label + ' (' + selectedColorState.hex.toUpperCase() + ')';
+        if (colorHiddenInput) colorHiddenInput.value = formattedValue;
+        if (colorDotEl) {
+          colorDotEl.style.backgroundColor = selectedColorState.hex;
+          colorDotEl.hidden = false;
+        }
+        if (colorTextEl) {
+          colorTextEl.classList.add('is-selected');
+          colorTextEl.textContent = (isAr ? 'اللون المختار: ' : 'Selected: ') + formattedValue;
+        }
+      }
+
+      function renderColorPalette() {
+        if (!colorPaletteEl) return;
+        var isAr = self.currentLang === 'ar';
+        colorPaletteEl.innerHTML = '';
+        LEATHER_PALETTE.forEach(function (swatch) {
+          var btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = 'custom-color-swatch';
+          btn.style.backgroundColor = swatch.hex;
+          btn.title = isAr ? swatch.ar : swatch.en;
+          btn.setAttribute('aria-label', isAr ? swatch.ar : swatch.en);
+          btn.setAttribute('role', 'radio');
+          var isActive = selectedColorState && !selectedColorState.isCustom && selectedColorState.hex === swatch.hex;
+          btn.setAttribute('aria-checked', isActive ? 'true' : 'false');
+          if (isActive) btn.classList.add('active');
+          btn.addEventListener('click', function () {
+            selectedColorState = { hex: swatch.hex, en: swatch.en, ar: swatch.ar, isCustom: false };
+            renderColorPalette();
+            updateSelectedColorUI();
+          });
+          colorPaletteEl.appendChild(btn);
+        });
+
+        var pickerLabel = document.createElement('label');
+        pickerLabel.className = 'custom-color-picker-btn' + (selectedColorState && selectedColorState.isCustom ? ' active' : '');
+        pickerLabel.title = isAr ? 'اختر أي درجة لون من اللوحة' : 'Pick any custom shade';
+
+        var wheel = document.createElement('span');
+        wheel.className = 'custom-color-picker-wheel';
+        if (selectedColorState && selectedColorState.isCustom) {
+          wheel.style.background = selectedColorState.hex;
+        }
+        var labelSpan = document.createElement('span');
+        labelSpan.textContent = isAr ? 'لون مخصص' : 'Custom';
+
+        var pickerInput = document.createElement('input');
+        pickerInput.type = 'color';
+        pickerInput.id = 'customOrderColorPicker';
+        pickerInput.value = (selectedColorState && selectedColorState.hex) || '#7C3A16';
+        pickerInput.setAttribute('aria-label', isAr ? 'اختيار درجة لون مخصصة' : 'Pick a custom color');
+        pickerInput.addEventListener('input', function () {
+          selectedColorState = { hex: pickerInput.value.toUpperCase(), isCustom: true };
+          wheel.style.background = selectedColorState.hex;
+          colorPaletteEl.querySelectorAll('.custom-color-swatch').forEach(function (el) {
+            el.classList.remove('active');
+            el.setAttribute('aria-checked', 'false');
+          });
+          pickerLabel.classList.add('active');
+          updateSelectedColorUI();
+        });
+
+        pickerLabel.appendChild(wheel);
+        pickerLabel.appendChild(labelSpan);
+        pickerLabel.appendChild(pickerInput);
+        colorPaletteEl.appendChild(pickerLabel);
+      }
+
+      renderColorPalette();
+      updateSelectedColorUI();
+      window.addEventListener('zahra:langchange', function () {
+        renderColorPalette();
+        updateSelectedColorUI();
+      });
+
+      function showFeedback(text, isError) {
+        if (!feedbackEl) return;
+        feedbackEl.textContent = text || '';
+        feedbackEl.style.color = isError ? '#b43425' : '';
+        feedbackEl.hidden = !text;
+      }
+
+      function renderPreviews() {
+        previewUrls.forEach(function (url) { URL.revokeObjectURL(url); });
+        previewUrls = [];
+        if (!preview || !previewGrid) return;
+        previewGrid.innerHTML = '';
+        if (selectedFiles.length === 0) {
+          preview.hidden = true;
+          if (countEl) countEl.textContent = '';
+          return;
+        }
+        var isAr = self.currentLang === 'ar';
+        if (countEl) {
+          countEl.textContent = isAr
+            ? 'تم اختيار ' + selectedFiles.length + ' ' + (selectedFiles.length === 1 ? 'صورة' : 'صور')
+            : selectedFiles.length + ' photo' + (selectedFiles.length === 1 ? '' : 's') + ' selected';
+        }
+        selectedFiles.forEach(function (file, index) {
+          var url = URL.createObjectURL(file);
+          previewUrls.push(url);
+          var tile = document.createElement('div');
+          tile.className = 'custom-image-thumb';
+          var img = document.createElement('img');
+          img.src = url;
+          img.alt = file.name || ('Photo ' + (index + 1));
+          var removeBtn = document.createElement('button');
+          removeBtn.type = 'button';
+          removeBtn.className = 'custom-image-remove-btn';
+          removeBtn.setAttribute('aria-label', 'Remove photo');
+          removeBtn.textContent = '×';
+          removeBtn.addEventListener('click', function () {
+            selectedFiles.splice(index, 1);
+            renderPreviews();
+          });
+          tile.appendChild(img);
+          tile.appendChild(removeBtn);
+          previewGrid.appendChild(tile);
+        });
+        preview.hidden = false;
+      }
 
       function openModal() {
+        showFeedback('', false);
         backdrop.classList.add('active');
         backdrop.setAttribute('aria-hidden', 'false');
         document.body.style.overflow = 'hidden';
@@ -194,20 +362,38 @@
       });
 
       imageInput.addEventListener('change', function () {
-        var file = imageInput.files && imageInput.files[0];
-        if (previewUrl) URL.revokeObjectURL(previewUrl);
-        if (!file) {
-          preview.hidden = true;
-          return;
+        var files = Array.prototype.slice.call(imageInput.files || []);
+        if (files.length === 0) return;
+        var isAr = self.currentLang === 'ar';
+        files.forEach(function (file) {
+          if (selectedFiles.length >= 10) return;
+          var exists = selectedFiles.some(function (f) { return f.name === file.name && f.size === file.size; });
+          if (!exists) selectedFiles.push(file);
+        });
+        if (selectedFiles.length >= 10 && files.length > 0) {
+          showFeedback(isAr ? 'الحد الأقصى هو 10 صور للطلب الواحد.' : 'Maximum 10 reference photos per custom order.', false);
+        } else {
+          showFeedback('', false);
         }
-        previewUrl = URL.createObjectURL(file);
-        previewImg.src = previewUrl;
-        fileName.textContent = file.name;
-        preview.hidden = false;
+        imageInput.value = '';
+        renderPreviews();
       });
 
-      form.addEventListener('submit', function (event) {
+      form.addEventListener('submit', async function (event) {
         event.preventDefault();
+        var isAr = self.currentLang === 'ar';
+        showFeedback('', false);
+
+        if (selectedFiles.length === 0) {
+          showFeedback(isAr ? 'يرجى اختيار صورة واحدة على الأقل للمنتج المطلوب.' : 'Please upload at least one reference photo of the product you want.', true);
+          imageInput.focus();
+          return;
+        }
+        if (!selectedColorState || !(colorHiddenInput && colorHiddenInput.value.trim())) {
+          showFeedback(isAr ? 'يرجى اختيار اللون المطلوب من لوحة الألوان.' : 'Please select a color from the palette.', true);
+          if (colorPaletteEl) colorPaletteEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
+          return;
+        }
         if (!form.reportValidity()) return;
 
         var customerName = document.getElementById('customOrderName').value.trim();
@@ -218,36 +404,93 @@
         var color = document.getElementById('customOrderColor').value.trim();
         var dimensions = document.getElementById('customOrderDimensions').value.trim();
         var notes = document.getElementById('customOrderNotes').value.trim();
-        var selectedFile = imageInput.files[0];
-        var isArabic = self.currentLang === 'ar';
-        var message;
 
-        if (isArabic) {
-          message = 'مرحباً زهرة، أود طلب تصميم قطعة مخصصة.\n\n' +
-            'وصف القطعة: ' + description + '\n' +
-            'اللون: ' + color + '\n' +
-            'المقاسات: ' + dimensions + '\n' +
-            'تفاصيل إضافية: ' + (notes || 'لا يوجد') + '\n' +
-            'اسم الصورة المرجعية: ' + selectedFile.name + '\n\n' +
-            'سأرفق الصورة المرجعية في هذه المحادثة الآن.';
-        } else {
-          message = 'Hello Zahra, I would like to order a custom-designed piece.\n\n' +
-            'Product description: ' + description + '\n' +
-            'Color: ' + color + '\n' +
-            'Dimensions: ' + dimensions + '\n' +
-            'Additional details: ' + (notes || 'None') + '\n' +
-            'Reference image filename: ' + selectedFile.name + '\n\n' +
-            'I will attach the selected reference image in this chat now.';
+        var originalBtnHtml = submitBtn ? submitBtn.innerHTML : '';
+        if (submitBtn) {
+          submitBtn.disabled = true;
+          submitBtn.textContent = isAr ? 'جارٍ رفع الصور…' : 'Uploading photos…';
         }
+        showFeedback(isAr ? 'جارٍ رفع الصور وحفظ طلبك المخصص…' : 'Uploading photos and saving your custom order…', false);
 
-        message += '\n\nCustomer details:\n' +
-          'Name: ' + customerName + '\n' +
-          'Primary phone: ' + phone + '\n' +
-          'Secondary phone: ' + secondaryPhone + '\n' +
-          'Delivery location: ' + location;
+        try {
+          var client = window.zahraSupabaseClient;
+          if (!client && window.supabase && typeof window.supabase.createClient === 'function') {
+            client = window.supabase.createClient('https://qzyszxyzgxruhjwexrnn.supabase.co', 'sb_publishable_eUdZyIx7UjRg0cBDa3e7Qw_GQUW-cwH');
+            window.zahraSupabaseClient = client;
+          }
+          if (!client) throw new Error('The order service is unavailable. Please try again shortly.');
 
-        window.open('https://wa.me/' + SITE_CONFIG.whatsappDigits + '?text=' + encodeURIComponent(message), '_blank', 'noopener,noreferrer');
-        closeModal();
+          var uploadedUrls = [];
+          for (var i = 0; i < selectedFiles.length; i++) {
+            var file = selectedFiles[i];
+            var ext = (file.name && file.name.indexOf('.') !== -1) ? file.name.split('.').pop().replace(/[^a-zA-Z0-9]/g, '') : 'jpg';
+            var fileName = 'custom-' + Date.now() + '-' + i + '-' + Math.random().toString(36).slice(2, 8) + '.' + (ext || 'jpg');
+            var bucket = 'custom-order-images';
+            var upRes = await client.storage.from(bucket).upload(fileName, file, { cacheControl: '3600', upsert: false });
+            if (upRes.error && (String(upRes.error.message || '').indexOf('not found') !== -1 || String(upRes.error.message || '').indexOf('NoSuchBucket') !== -1 || upRes.error.statusCode === '404')) {
+              bucket = 'review-images';
+              upRes = await client.storage.from(bucket).upload(fileName, file, { cacheControl: '3600', upsert: false });
+            }
+            if (upRes.error) throw upRes.error;
+            var pubRes = client.storage.from(bucket).getPublicUrl(fileName);
+            if (pubRes && pubRes.data && pubRes.data.publicUrl) {
+              uploadedUrls.push(pubRes.data.publicUrl);
+            }
+          }
+
+          if (uploadedUrls.length === 0) {
+            throw new Error(isAr ? 'تعذر رفع الصور، يرجى المحاولة مرة أخرى.' : 'Could not upload photos. Please try again.');
+          }
+
+          if (submitBtn) submitBtn.textContent = isAr ? 'جارٍ حفظ الطلب…' : 'Saving custom order…';
+          var payload = {
+            customer_name: customerName,
+            customer_phone: phone,
+            customer_secondary_phone: secondaryPhone,
+            customer_address: location,
+            description: description,
+            color: color,
+            dimensions: dimensions,
+            notes: notes,
+            images: uploadedUrls
+          };
+          var result = await client.rpc('create_custom_order', { p_order: payload });
+          if (result.error) throw result.error;
+          var order = result.data;
+          if (!order || !order.order_number) {
+            throw new Error('Order number was not returned. Please contact the workshop before resubmitting.');
+          }
+
+          showFeedback(
+            isAr
+              ? 'تم حفظ طلبك المخصص رقم ' + order.order_number + ' بنجاح! جارٍ تحويلك إلى واتساب للتأكيد.'
+              : 'Your custom order #' + order.order_number + ' has been saved! Redirecting to WhatsApp…',
+            false
+          );
+          if (submitBtn) submitBtn.textContent = isAr ? 'تم حفظ الطلب — جارٍ التحويل…' : 'Order saved — redirecting…';
+
+          var message = isAr
+            ? 'مرحباً، أود تأكيد طلبي المخصص رقم ' + order.order_number + '.'
+            : 'Hello, I would like to confirm my customized order #' + order.order_number + '.';
+
+          form.reset();
+          selectedFiles = [];
+          selectedColorState = null;
+          renderPreviews();
+          renderColorPalette();
+          updateSelectedColorUI();
+
+          setTimeout(function () {
+            window.location.href = 'https://wa.me/' + SITE_CONFIG.whatsappDigits + '?text=' + encodeURIComponent(message);
+          }, 900);
+        } catch (err) {
+          console.error('[Zahra Custom Order] Failed:', err);
+          showFeedback((isAr ? 'تعذر إرسال الطلب: ' : 'Could not submit custom order: ') + (err.message || 'Please try again.'), true);
+          if (submitBtn) {
+            submitBtn.disabled = false;
+            submitBtn.innerHTML = originalBtnHtml;
+          }
+        }
       });
     },
 
@@ -296,26 +539,26 @@
         var discountWrapper = document.createElement('div');
         discountWrapper.innerHTML =
           '<div class="cart-discount-section" id="cartDiscountSection">' +
-            '<div class="cart-discount-input-row" id="cartDiscountInputRow">' +
-              '<input type="text" id="cartCouponInput" class="cart-discount-input" placeholder="PROMO CODE" maxlength="20" />' +
-              '<button type="button" id="cartApplyCouponBtn" class="cart-discount-btn">Apply</button>' +
-            '</div>' +
-            '<div id="cartDiscountMsg" class="cart-discount-msg"></div>' +
-            '<div id="cartAppliedCouponBox" class="cart-discount-applied-box" style="display: none;">' +
-              '<div>' +
-                '<span class="cart-discount-applied-code" id="cartAppliedCodeName"></span> ' +
-                '<span style="font-size: 0.78rem; color: #2d9d61;" id="cartAppliedPercent"></span>' +
-              '</div>' +
-              '<button type="button" class="btn-remove-coupon" id="cartRemoveCouponBtn" title="Remove discount">✕</button>' +
-            '</div>' +
+          '<div class="cart-discount-input-row" id="cartDiscountInputRow">' +
+          '<input type="text" id="cartCouponInput" class="cart-discount-input" placeholder="PROMO CODE" maxlength="20" />' +
+          '<button type="button" id="cartApplyCouponBtn" class="cart-discount-btn">Apply</button>' +
+          '</div>' +
+          '<div id="cartDiscountMsg" class="cart-discount-msg"></div>' +
+          '<div id="cartAppliedCouponBox" class="cart-discount-applied-box" style="display: none;">' +
+          '<div>' +
+          '<span class="cart-discount-applied-code" id="cartAppliedCodeName"></span> ' +
+          '<span style="font-size: 0.78rem; color: #2d9d61;" id="cartAppliedPercent"></span>' +
+          '</div>' +
+          '<button type="button" class="btn-remove-coupon" id="cartRemoveCouponBtn" title="Remove discount">✕</button>' +
+          '</div>' +
           '</div>' +
           '<div class="cart-subtotal-row" id="cartDrawerSubtotalRow" style="display: none; justify-content: space-between; font-size: 0.92rem; color: var(--text-muted); margin-top: 8px;">' +
-            '<span id="cartSubtotalLabel">Subtotal:</span>' +
-            '<span id="cartDrawerSubtotal">0 EGP</span>' +
+          '<span id="cartSubtotalLabel">Subtotal:</span>' +
+          '<span id="cartDrawerSubtotal">0 EGP</span>' +
           '</div>' +
           '<div class="cart-discount-row" id="cartDrawerDiscountRow" style="display: none; justify-content: space-between; font-size: 0.92rem; color: #cb4437; font-weight: 700; margin-top: 4px;">' +
-            '<span id="cartDiscountLabel">Discount:</span>' +
-            '<span id="cartDrawerDiscountVal">-0 EGP</span>' +
+          '<span id="cartDiscountLabel">Discount:</span>' +
+          '<span id="cartDrawerDiscountVal">-0 EGP</span>' +
           '</div>';
 
         if (totalRow) {
@@ -627,13 +870,13 @@
       if (coupon && discountAmt > 0) {
         itemsHtml +=
           '<div style="border-top:1px dashed var(--border-subtle); padding-top:8px; margin-top:8px; font-size:0.85rem;">' +
-            '<div style="display:flex; justify-content:space-between; color:var(--text-muted);">' +
-              '<span>' + (isAr ? 'المجموع الفرعي:' : 'Subtotal:') + '</span><span>' + subtotal + ' ' + cur + '</span>' +
-            '</div>' +
-            '<div style="display:flex; justify-content:space-between; color:#2d9d61; font-weight:700; margin-top:4px;">' +
-              '<span>' + (isAr ? 'كود الخصم (' + coupon.code + '):' : 'Discount (' + coupon.code + '):') + '</span>' +
-              '<span>-' + discountAmt + ' ' + cur + '</span>' +
-            '</div>' +
+          '<div style="display:flex; justify-content:space-between; color:var(--text-muted);">' +
+          '<span>' + (isAr ? 'المجموع الفرعي:' : 'Subtotal:') + '</span><span>' + subtotal + ' ' + cur + '</span>' +
+          '</div>' +
+          '<div style="display:flex; justify-content:space-between; color:#2d9d61; font-weight:700; margin-top:4px;">' +
+          '<span>' + (isAr ? 'كود الخصم (' + coupon.code + '):' : 'Discount (' + coupon.code + '):') + '</span>' +
+          '<span>-' + discountAmt + ' ' + cur + '</span>' +
+          '</div>' +
           '</div>';
       }
 
@@ -687,10 +930,10 @@
         if (!order || !order.order_number) throw new Error('The order number was not returned. Please contact the workshop before resubmitting.');
 
         if (feedback) feedback.textContent = isAr
-          ? 'طلبك (' + order.order_number + ') قيد المعالجة! جارٍ تحويلك إلى واتساب للتأكيد، وسنتواصل معك قريباً.'
+          ? 'اوردرك (' + order.order_number + ') قيد التفعيل! جارٍ تحويلك إلى واتساب لتأكيد الاوردر، وسنتواصل معك قريباً.'
           : 'Your order (#' + order.order_number + ') is being processed! Redirecting you to WhatsApp to confirm—we will contact you shortly.';
         var message = isAr
-          ? 'مرحباً، أود تأكيد طلبي رقم ' + order.order_number + '.'
+          ? 'مرحباً، أود تأكيد اوردر رقم ' + order.order_number + '.'
           : 'Hello, I would like to confirm my order #' + order.order_number + '.';
         if (button) button.textContent = isAr ? 'تم حفظ الطلب — جارٍ التحويل…' : 'Order saved — redirecting…';
         window.ZahraCart.clearCart();
