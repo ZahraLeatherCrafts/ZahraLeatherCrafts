@@ -695,6 +695,19 @@
   }
 }
 
+/* Keep specification values beneath their labels on narrow tablet and
+   large-phone widths too, where the 640px phone breakpoint has not applied. */
+@media (max-width: 767px) {
+  .spec-item {
+    flex-direction: column;
+    gap: 4px;
+  }
+
+  .spec-label {
+    width: 100%;
+  }
+}
+
 /* ==========================================================================
    Breakpoints: Small Mobile Phones (max-width: 480px)
    ========================================================================== */
