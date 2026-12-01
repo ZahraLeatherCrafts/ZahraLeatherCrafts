@@ -546,6 +546,13 @@ function openEditModal(productId) {
   photoColorAssignments = {};
   colorVariantMains = {};
   colorVariantEntries.forEach(entry => { entry.photos.forEach(url => { photoColorAssignments[url] = entry.name; }); colorVariantMains[entry.name] = entry.main || entry.photos[0] || ''; });
+  if (product.image && photoColorAssignments[product.image]) {
+    const coverColor = photoColorAssignments[product.image];
+    colorVariantMains[coverColor] = product.image;
+    const coverColorIndex = colorVariantEntries.findIndex(entry => entry.name === coverColor);
+    if (coverColorIndex > 0) colorVariantEntries.unshift(colorVariantEntries.splice(coverColorIndex, 1)[0]);
+  }
+  currentPhotos = buildColorGroupedPhotoOrder();
   document.getElementById('formHasColorVariants').checked = colorVariantNames.length > 0;
   document.getElementById('colorVariantsOptions').hidden = colorVariantNames.length === 0;
   renderColorVariantsList();
@@ -631,7 +638,18 @@ function closeModal() {
 function renderColorVariantsList() {
   const list = document.getElementById('colorVariantsList');
   if (!list) return;
-  list.innerHTML = colorVariantEntries.map((entry, index) => `<div class="color-variant-row"><span class="color-swatch-preview" style="background:${escapeHtml(entry.hex)}"></span><strong>${escapeHtml(entry.name)}</strong><button type="button" onclick="removeColorVariant(${index})" aria-label="Remove ${escapeHtml(entry.name)}">×</button></div>`).join('');
+  list.innerHTML = colorVariantEntries.map((entry, index) => `<div class="color-variant-row"><span class="color-swatch-preview" style="background:${escapeHtml(entry.hex)}"></span><strong>${escapeHtml(entry.name)}</strong><div class="color-order-actions"><button type="button" onclick="moveColorVariant(${index}, -1)" ${index === 0 ? 'disabled' : ''} aria-label="Move ${escapeHtml(entry.name)} earlier">↑</button><button type="button" onclick="moveColorVariant(${index}, 1)" ${index === colorVariantEntries.length - 1 ? 'disabled' : ''} aria-label="Move ${escapeHtml(entry.name)} later">↓</button></div><button type="button" onclick="removeColorVariant(${index})" aria-label="Remove ${escapeHtml(entry.name)}">×</button></div>`).join('');
+}
+
+function moveColorVariant(index, direction) {
+  const target = index + direction;
+  if (target < 0 || target >= colorVariantEntries.length) return;
+  const moved = colorVariantEntries.splice(index, 1)[0];
+  colorVariantEntries.splice(target, 0, moved);
+  colorVariantNames = colorVariantEntries.map(entry => entry.name);
+  currentPhotos = buildColorGroupedPhotoOrder();
+  renderColorVariantsList();
+  renderPhotosGrid();
 }
 
 function addColorVariant() {
@@ -652,6 +670,7 @@ function removeColorVariant(index) {
   if (removed) Object.keys(photoColorAssignments).forEach(url => { if (photoColorAssignments[url] === removed.name) delete photoColorAssignments[url]; });
   colorVariantNames = colorVariantEntries.map(entry => entry.name);
   delete colorVariantMains[removed?.name];
+  currentPhotos = buildColorGroupedPhotoOrder();
   renderColorVariantsList();
   renderPhotosGrid();
 }
@@ -666,8 +685,12 @@ function toggleColorVariants() {
 function setPhotoColor(index, color) {
   const url = currentPhotos[index];
   if (!url) return;
-  if (color) photoColorAssignments[url] = color;
+  if (color) {
+    photoColorAssignments[url] = color;
+    if (currentPhotos[0] === url) colorVariantMains[color] = url;
+  }
   else delete photoColorAssignments[url];
+  currentPhotos = buildColorGroupedPhotoOrder();
   renderPhotosGrid();
 }
 
@@ -676,6 +699,11 @@ function setColorMain(index) {
   const color = photoColorAssignments[url];
   if (!color) return showToast('Assign this photo to a color first.', 'error');
   colorVariantMains[color] = url;
+  if (photoColorAssignments[currentPhotos[0]] === color) {
+    currentPhotos.splice(currentPhotos.indexOf(url), 1);
+    currentPhotos.unshift(url);
+  }
+  currentPhotos = buildColorGroupedPhotoOrder();
   renderPhotosGrid();
 }
 
@@ -687,6 +715,38 @@ function buildColorVariants() {
     if (photos.length) variants[color] = { hex: entry.hex, photos, main: colorVariantMains[color] && photos.includes(colorVariantMains[color]) ? colorVariantMains[color] : photos[0] };
   });
   return variants;
+}
+
+function buildColorGroupedPhotoOrder() {
+  if (!colorVariantEntries.length) return currentPhotos.slice();
+  const groups = [];
+  const added = new Set();
+  colorVariantEntries.forEach(entry => {
+    const photos = currentPhotos.filter(url => photoColorAssignments[url] === entry.name);
+    if (!photos.length) return;
+    const main = colorVariantMains[entry.name] && photos.includes(colorVariantMains[entry.name])
+      ? colorVariantMains[entry.name]
+      : photos[0];
+    const groupPhotos = [main];
+    added.add(main);
+    photos.forEach(url => {
+      if (!added.has(url)) {
+        groupPhotos.push(url);
+        added.add(url);
+      }
+    });
+    groups.push({ name: entry.name, photos: groupPhotos });
+  });
+  const cover = currentPhotos[0];
+  const coverColor = cover && photoColorAssignments[cover];
+  if (coverColor) groups.sort((a, b) => a.name === coverColor ? -1 : b.name === coverColor ? 1 : 0);
+  const ordered = [];
+  if (cover && !photoColorAssignments[cover]) ordered.push(cover);
+  groups.forEach(group => group.photos.forEach(url => { if (!ordered.includes(url)) ordered.push(url); }));
+  currentPhotos.filter(url => !photoColorAssignments[url]).forEach(url => {
+    if (!ordered.includes(url)) ordered.push(url);
+  });
+  return ordered;
 }
 
 function handleBackdropClick(event) {
@@ -829,6 +889,9 @@ function setMainPhoto(index) {
   if (index <= 0 || index >= currentPhotos.length) return;
   const [selected] = currentPhotos.splice(index, 1);
   currentPhotos.unshift(selected); // Put at index 0 as main
+  const assignedColor = photoColorAssignments[selected];
+  if (assignedColor) colorVariantMains[assignedColor] = selected;
+  currentPhotos = buildColorGroupedPhotoOrder();
   renderPhotosGrid();
   showToast('Set as main cover photo ⭐', 'success');
 }
@@ -836,14 +899,20 @@ function setMainPhoto(index) {
 function removePhoto(index) {
   if (index < 0 || index >= currentPhotos.length) return;
   currentPhotos.splice(index, 1);
+  currentPhotos = buildColorGroupedPhotoOrder();
   renderPhotosGrid();
 }
 
 function movePhoto(index, direction) {
   const target = index + direction;
   if (target < 0 || target >= currentPhotos.length) return;
+  if ((photoColorAssignments[currentPhotos[index]] || '') !== (photoColorAssignments[currentPhotos[target]] || '')) return;
+  const color = photoColorAssignments[currentPhotos[index]];
+  const main = color && (colorVariantMains[color] || currentPhotos.find(photo => photoColorAssignments[photo] === color));
+  if (index === 0 || target === 0 || currentPhotos[index] === main || currentPhotos[target] === main) return;
   const moved = currentPhotos.splice(index, 1)[0];
   currentPhotos.splice(target, 0, moved);
+  currentPhotos = buildColorGroupedPhotoOrder();
   renderPhotosGrid();
 }
 
@@ -867,6 +936,12 @@ function renderPhotosGrid() {
   grid.innerHTML = currentPhotos.map((url, idx) => {
     const isMain = idx === 0;
     const resolved = resolveImageUrl(url);
+    const color = photoColorAssignments[url] || '';
+    const effectiveColorMain = color && (colorVariantMains[color] || currentPhotos.find(photo => photoColorAssignments[photo] === color));
+    const isColorMain = !!color && effectiveColorMain === url;
+    const isCover = idx === 0;
+    const canMoveUp = !isCover && !isColorMain && idx > 1 && color === (photoColorAssignments[currentPhotos[idx - 1]] || '') && currentPhotos[idx - 1] !== effectiveColorMain;
+    const canMoveDown = !isCover && !isColorMain && idx < currentPhotos.length - 1 && color === (photoColorAssignments[currentPhotos[idx + 1]] || '') && currentPhotos[idx + 1] !== effectiveColorMain;
 
     return `
       <div class="photo-card ${isMain ? 'is-main' : ''}">
@@ -883,8 +958,8 @@ function renderPhotosGrid() {
 
         <div class="photo-card-actions">
           <div class="photo-order-actions" aria-label="Change photo order">
-            <button type="button" onclick="movePhoto(${idx}, -1)" ${idx === 0 ? 'disabled' : ''} title="Move photo up" aria-label="Move photo up">↑</button>
-            <button type="button" onclick="movePhoto(${idx}, 1)" ${idx === currentPhotos.length - 1 ? 'disabled' : ''} title="Move photo down" aria-label="Move photo down">↓</button>
+            <button type="button" onclick="movePhoto(${idx}, -1)" ${!canMoveUp ? 'disabled' : ''} title="Move photo up within this color" aria-label="Move photo up">↑</button>
+            <button type="button" onclick="movePhoto(${idx}, 1)" ${!canMoveDown ? 'disabled' : ''} title="Move photo down within this color" aria-label="Move photo down">↓</button>
           </div>
           ${!isMain ? `<button type="button" class="btn-make-main" onclick="setMainPhoto(${idx})">Set as Main</button>` : '<span class="main-label-text">Cover Image</span>'}
           ${document.getElementById('formHasColorVariants')?.checked && colorVariantNames.length ? `<select class="photo-color-select" onchange="setPhotoColor(${idx}, this.value)" aria-label="Photo color"><option value="">Choose color</option>${colorVariantEntries.map(entry => `<option value="${escapeHtml(entry.name)}" ${photoColorAssignments[url] === entry.name ? 'selected' : ''}>${escapeHtml(entry.name)}</option>`).join('')}</select>${photoColorAssignments[url] ? `<button type="button" class="btn-make-color-main" onclick="setColorMain(${idx})">${colorVariantMains[photoColorAssignments[url]] === url ? 'Main for this color' : 'Set as color main'}</button>` : ''}` : ''}
@@ -955,8 +1030,9 @@ async function handleFormSubmit(e) {
     const additional_categories = getSelectedExtraCategories();
 
     // Photos
-    const mainImage = currentPhotos.length > 0 ? currentPhotos[0] : '';
-    const gallery = currentPhotos.length > 1 ? currentPhotos.slice(1) : [];
+    const orderedPhotos = hasColorVariants ? buildColorGroupedPhotoOrder() : currentPhotos.slice();
+    const mainImage = orderedPhotos.length > 0 ? orderedPhotos[0] : '';
+    const gallery = orderedPhotos.length > 1 ? orderedPhotos.slice(1) : [];
 
     // Descriptions & dimensions & material (tags and custom notes removed!)
     const description_en = document.getElementById('formDescEn').value.trim();
@@ -1203,15 +1279,155 @@ function renderOrders() {
   if (count) count.textContent = `Showing ${filtered.length} of ${allOrders.length} order${allOrders.length === 1 ? '' : 's'}`;
   if (empty) empty.style.display = filtered.length ? 'none' : 'block';
   container.innerHTML = filtered.map(order => {
-    const grand = order.shipping_fee === null || order.shipping_fee === undefined ? null : Number(order.product_total) + Number(order.shipping_fee);
+    const adminPercent = Number(order.admin_discount_percent) || 0;
+    const adminDiscount = Number(order.admin_discount_amount) || Math.round(Number(order.product_total) * adminPercent / 100);
+    const shippingIsSaved = order.shipping_fee !== null && order.shipping_fee !== undefined;
+    const grand = shippingIsSaved ? Math.max(0, Number(order.product_total) - adminDiscount) + Number(order.shipping_fee) : null;
     const items = Array.isArray(order.items) ? order.items : [];
-    return `<article class="order-admin-card">
-      <div class="order-admin-card-top"><div><strong>${escapeHtml(order.order_number)}</strong><span>${new Date(order.created_at).toLocaleString()}</span></div><span class="order-status-pill">${escapeHtml(order.status)}</span></div>
-      <div class="order-admin-card-customer"><strong>${escapeHtml(order.customer_name)}</strong><span>${escapeHtml(order.customer_phone)}</span></div>
-      <div class="order-admin-card-summary"><span>${items.length} item${items.length === 1 ? '' : 's'}</span><strong>Products: ${formatOrderMoney(order.product_total)} EGP</strong><span>Grand total: ${grand === null ? 'Awaiting shipping fee' : formatOrderMoney(grand) + ' EGP'}</span></div>
-      <button type="button" class="btn-secondary order-open-btn" onclick="openOrderModal(${Number(order.id)})">View &amp; manage order</button>
+    const itemHtml = items.map(item => `<div class="order-admin-item">
+      <img class="order-admin-item-image" src="${escapeHtml(resolveImageUrl(item.image || 'assets/images/placeholder-product-bag-01.jpg'))}" alt="${escapeHtml(item.name_en || item.name_ar || 'Product')}" loading="lazy" />
+      <div class="order-admin-item-info"><strong>${escapeHtml(item.name_en || item.name_ar || item.id || 'Product')}</strong>${item.variant ? `<span>${escapeHtml(item.variant)}</span>` : ''}${item.custom_note ? `<span>Customization: ${escapeHtml(item.custom_note)}</span>` : ''}<span>${Number(item.qty) || 0} × ${formatOrderMoney(item.unit_price)} EGP</span></div>
+      <strong class="order-admin-item-total">${formatOrderMoney(Number(item.qty) * Number(item.unit_price))} EGP</strong>
+    </div>`).join('');
+    const customerDiscountRow = Number(order.discount_amount) > 0
+      ? `<div class="order-pricing-row"><span>Customer discount${order.discount_code ? ` · ${escapeHtml(order.discount_code)}` : ''}${Number(order.discount_percent) > 0 ? ` · ${formatOrderMoney(order.discount_percent)}%` : ''}</span><strong>−${formatOrderMoney(order.discount_amount)} EGP</strong></div>`
+      : '';
+    return `<article class="order-admin-card order-admin-card-full" data-order-id="${Number(order.id)}">
+      <header class="order-admin-card-top"><div><strong>${escapeHtml(order.order_number)}</strong><span>${new Date(order.created_at).toLocaleString()}</span></div>
+        <select class="order-status-select ${orderStatusClass(order.status)}" data-field="status" aria-label="Order status" onchange="setOrderStatusAppearance(this)">${['Pending', 'Accepted & In Progress', 'Being Shipped', 'Done', 'Cancelled'].map(status => `<option value="${status}" ${order.status === status ? 'selected' : ''}>${status}</option>`).join('')}</select>
+      </header>
+      <div class="order-card-collapsed-summary">
+        <div><strong>${escapeHtml(order.customer_name || '')}</strong><span>${escapeHtml(order.customer_phone || '')}</span></div>
+        <button type="button" class="order-expand-toggle" aria-expanded="false" aria-label="Show order details" onclick="toggleOrderCardDetails(this)"><span>Details</span><span class="order-expand-arrow" aria-hidden="true">⌄</span></button>
+      </div>
+      <div class="order-admin-details" hidden>
+      <section class="order-inline-section"><h4>Customer information</h4><div class="order-inline-grid">
+        <label>Name<input class="form-input" data-field="customer_name" value="${escapeHtml(order.customer_name || '')}" /></label>
+        <label>Phone<input class="form-input" data-field="customer_phone" value="${escapeHtml(order.customer_phone || '')}" /></label>
+        <label>Secondary phone<input class="form-input" data-field="customer_secondary_phone" value="${escapeHtml(order.customer_secondary_phone || '')}" /></label>
+        <label>City<input class="form-input" data-field="customer_city" value="${escapeHtml(order.customer_city || '')}" /></label>
+        <label class="order-inline-full">Delivery address<textarea class="form-input" data-field="customer_address" rows="2">${escapeHtml(order.customer_address || '')}</textarea></label>
+        <label class="order-inline-full">Customer notes<textarea class="form-input" data-field="customer_notes" rows="2">${escapeHtml(order.customer_notes || '')}</textarea></label>
+      </div></section>
+      <section class="order-inline-section"><h4>Products <small>${items.length} item${items.length === 1 ? '' : 's'}</small></h4>${itemHtml || '<p>No product details saved.</p>'}</section>
+      <section class="order-inline-section"><h4>Private admin comment</h4><textarea class="form-input order-note-field" data-field="internal_note" rows="3" placeholder="Private reminder for the admin">${escapeHtml(order.internal_note || '')}</textarea></section>
+      <section class="order-inline-section"><h4>Pricing</h4>
+        <div class="order-pricing-row"><span>Original subtotal</span><strong>${formatOrderMoney(order.subtotal)} EGP</strong></div>
+        ${customerDiscountRow}
+        <div class="order-pricing-row"><span>Product total after customer discount</span><strong>${formatOrderMoney(order.product_total)} EGP</strong></div>
+        <div class="order-admin-discount-fields"><label>Admin discount code<input class="form-input" data-field="admin_discount_code" value="${escapeHtml(order.admin_discount_code || '')}" placeholder="Optional" /></label><label>Admin discount (%)<input class="form-input" data-field="admin_discount_percent" type="number" min="0" max="100" step="0.01" value="${adminPercent || ''}" placeholder="0" oninput="updateOrderCardTotals(this.closest('.order-admin-card-full'))" /></label></div>
+        <div class="order-pricing-row"><span>Admin discount amount</span><strong data-role="admin-discount-amount">${formatOrderMoney(adminDiscount)} EGP</strong></div>
+        <div class="order-pricing-row"><span>Products after all discounts</span><strong data-role="discounted-product-total">${formatOrderMoney(Math.max(0, Number(order.product_total) - adminDiscount))} EGP</strong></div>
+        <label class="order-shipping-field">Shipping fee (EGP)<input class="form-input" data-field="shipping_fee" type="number" min="0" step="0.01" placeholder="Enter fee; blank means not set" value="${shippingIsSaved ? escapeHtml(String(order.shipping_fee)) : ''}" oninput="updateOrderCardTotals(this.closest('.order-admin-card-full'))" /></label>
+        <div class="order-pricing-row order-grand-total"><span>Grand total</span><strong data-role="grand-total">${grand === null ? 'Set shipping fee to calculate' : formatOrderMoney(grand) + ' EGP'}</strong></div>
+      </section>
+      <section class="order-inline-section"><h4>Message note for customer</h4><textarea class="form-input order-note-field" data-field="customer_message_note" rows="3" placeholder="Optional note appended to the WhatsApp message, such as production time">${escapeHtml(order.customer_message_note || '')}</textarea></section>
+      <footer class="order-card-actions"><button type="button" class="btn-modal-save" onclick="saveOrderCard(${Number(order.id)})">Save changes</button>
+        ${shippingIsSaved ? `<button type="button" class="btn-add-primary" onclick="sendOrderConfirmationWhatsApp(${Number(order.id)})">Send Confirmation via WhatsApp</button>` : '<span class="order-wa-hint">Save a shipping fee to enable WhatsApp confirmation.</span>'}</footer>
+      </div>
     </article>`;
   }).join('');
+}
+
+function toggleOrderCardDetails(button) {
+  const card = button.closest('.order-admin-card-full');
+  const details = card && card.querySelector('.order-admin-details');
+  if (!details) return;
+  details.hidden = !details.hidden;
+  const expanded = !details.hidden;
+  button.setAttribute('aria-expanded', String(expanded));
+  button.setAttribute('aria-label', expanded ? 'Hide order details' : 'Show order details');
+  button.classList.toggle('expanded', expanded);
+}
+
+function orderStatusClass(status) {
+  return 'status-' + String(status || '').toLowerCase().replace(/[^a-z]+/g, '-').replace(/^-|-$/g, '');
+}
+
+function setOrderStatusAppearance(select) {
+  select.className = 'order-status-select ' + orderStatusClass(select.value);
+}
+
+function updateOrderCardTotals(card) {
+  if (!card) return;
+  const order = allOrders.find(item => Number(item.id) === Number(card.dataset.orderId));
+  if (!order) return;
+  const percent = Math.min(100, Math.max(0, Number(card.querySelector('[data-field="admin_discount_percent"]').value) || 0));
+  const discount = Math.round(Number(order.product_total) * percent / 100);
+  const productTotal = Math.max(0, Number(order.product_total) - discount);
+  const shippingValue = card.querySelector('[data-field="shipping_fee"]').value;
+  const grand = shippingValue === '' ? null : productTotal + Math.max(0, Number(shippingValue) || 0);
+  card.querySelector('[data-role="admin-discount-amount"]').textContent = formatOrderMoney(discount) + ' EGP';
+  card.querySelector('[data-role="discounted-product-total"]').textContent = formatOrderMoney(productTotal) + ' EGP';
+  card.querySelector('[data-role="grand-total"]').textContent = grand === null ? 'Set shipping fee to calculate' : formatOrderMoney(grand) + ' EGP';
+}
+
+async function saveOrderCard(id, whatsappWindow = null) {
+  const card = document.querySelector(`.order-admin-card-full[data-order-id="${Number(id)}"]`);
+  const order = allOrders.find(item => Number(item.id) === Number(id));
+  if (!card || !order) { if (whatsappWindow) whatsappWindow.close(); return false; }
+  const get = field => card.querySelector(`[data-field="${field}"]`);
+  const adminPercent = Number(get('admin_discount_percent').value) || 0;
+  const shippingValue = get('shipping_fee').value;
+  const shippingFee = shippingValue === '' ? null : Number(shippingValue);
+  if (!get('customer_name').value.trim() || !get('customer_phone').value.trim() || !get('customer_address').value.trim()) {
+    showToast('Name, phone, and delivery address are required.', 'error');
+    if (whatsappWindow) whatsappWindow.close();
+    return false;
+  }
+  if (!Number.isFinite(adminPercent) || adminPercent < 0 || adminPercent > 100) {
+    showToast('Admin discount must be between 0 and 100%.', 'error');
+    if (whatsappWindow) whatsappWindow.close();
+    return false;
+  }
+  if (shippingFee !== null && (!Number.isFinite(shippingFee) || shippingFee < 0)) {
+    showToast('Shipping fee must be zero or greater.', 'error');
+    if (whatsappWindow) whatsappWindow.close();
+    return false;
+  }
+  const adminDiscountAmount = Math.round(Number(order.product_total) * adminPercent / 100);
+  const updates = {
+    customer_name: get('customer_name').value.trim(),
+    customer_phone: get('customer_phone').value.trim(),
+    customer_secondary_phone: get('customer_secondary_phone').value.trim() || null,
+    customer_city: get('customer_city').value.trim() || null,
+    customer_address: get('customer_address').value.trim(),
+    customer_notes: get('customer_notes').value.trim() || null,
+    admin_discount_code: get('admin_discount_code').value.trim() || null,
+    admin_discount_percent: adminPercent,
+    admin_discount_amount: adminDiscountAmount,
+    shipping_fee: shippingFee,
+    internal_note: get('internal_note').value,
+    customer_message_note: get('customer_message_note').value,
+    status: get('status').value,
+    updated_at: new Date().toISOString()
+  };
+  const saveButton = card.querySelector('.order-card-actions .btn-modal-save');
+  if (saveButton) { saveButton.disabled = true; saveButton.textContent = 'Saving…'; }
+  try {
+    const { error } = await supabaseClient.from('orders').update(updates).eq('id', Number(id));
+    if (error) throw error;
+    const index = allOrders.findIndex(item => Number(item.id) === Number(id));
+    if (index >= 0) allOrders[index] = { ...allOrders[index], ...updates };
+    const pendingBadge = document.getElementById('navOrdersBadge');
+    const pendingCount = allOrders.filter(item => item.status === 'Pending').length;
+    if (pendingBadge) { pendingBadge.textContent = pendingCount; pendingBadge.style.display = pendingCount ? 'inline-flex' : 'none'; }
+    renderOrders();
+    showToast('Order updated successfully.', 'success');
+    if (whatsappWindow) {
+      const savedOrder = allOrders.find(item => Number(item.id) === Number(id));
+      const phone = normalizeEgyptianWhatsAppPhone(savedOrder.customer_phone);
+      if (!phone) { whatsappWindow.close(); showToast('The customer phone number is invalid.', 'error'); return false; }
+      whatsappWindow.location.href = `https://wa.me/${phone}?text=${encodeURIComponent(buildOrderConfirmationMessage(savedOrder))}`;
+    }
+    return true;
+  } catch (error) {
+    if (whatsappWindow) whatsappWindow.close();
+    showToast('Could not save order: ' + error.message, 'error');
+    return false;
+  } finally {
+    if (saveButton) { saveButton.disabled = false; saveButton.textContent = 'Save changes'; }
+  }
 }
 
 function formatOrderMoney(value) {
@@ -1315,24 +1531,46 @@ function normalizeEgyptianWhatsAppPhone(phone) {
   return digits;
 }
 
+function buildOrderConfirmationMessage(order) {
+  const items = Array.isArray(order.items) ? order.items : [];
+  const adminPercent = Number(order.admin_discount_percent) || 0;
+  const adminAmount = Number(order.admin_discount_amount) || Math.round(Number(order.product_total) * adminPercent / 100);
+  const productAfterDiscounts = Math.max(0, Number(order.product_total) - adminAmount);
+  const grandTotal = productAfterDiscounts + Number(order.shipping_fee || 0);
+  const lines = [
+    `Hello ${order.customer_name}, please confirm your order #${order.order_number}.`,
+    '',
+    `Customer: ${order.customer_name}`,
+    `Phone: ${order.customer_phone}`,
+    order.customer_secondary_phone ? `Secondary phone: ${order.customer_secondary_phone}` : null,
+    `Delivery address: ${order.customer_address}${order.customer_city ? ', ' + order.customer_city : ''}`,
+    order.customer_notes ? `Customer notes: ${order.customer_notes}` : null,
+    '',
+    'Order items:',
+    ...items.map(item => `• ${item.name_en || item.name_ar || item.id}${item.variant ? ' (' + item.variant + ')' : ''} — ${item.qty} × ${formatOrderMoney(item.unit_price)} EGP = ${formatOrderMoney(Number(item.qty) * Number(item.unit_price))} EGP`),
+    '',
+    `Original subtotal: ${formatOrderMoney(order.subtotal)} EGP`,
+    Number(order.discount_amount) > 0 ? `Your discount${order.discount_code ? ' (' + order.discount_code + ')' : ''}${Number(order.discount_percent) > 0 ? ' · ' + formatOrderMoney(order.discount_percent) + '%' : ''}: −${formatOrderMoney(order.discount_amount)} EGP` : null,
+    adminAmount > 0 ? `Additional discount${order.admin_discount_code ? ' (' + order.admin_discount_code + ')' : ''}${adminPercent > 0 ? ' · ' + formatOrderMoney(adminPercent) + '%' : ''}: −${formatOrderMoney(adminAmount)} EGP` : null,
+    `Products total: ${formatOrderMoney(productAfterDiscounts)} EGP`,
+    `Shipping fee: ${formatOrderMoney(order.shipping_fee)} EGP`,
+    `Grand total: ${formatOrderMoney(grandTotal)} EGP`,
+    '',
+    'Please reply to confirm your order.',
+    order.customer_message_note ? order.customer_message_note.trim() : null
+  ].filter(line => line !== null && line !== undefined);
+  return lines.join('\n');
+}
+
 function sendOrderConfirmationWhatsApp(id) {
   const order = allOrders.find(item => Number(item.id) === Number(id));
   if (!order || order.shipping_fee === null || order.shipping_fee === undefined) return;
-  const phone = normalizeEgyptianWhatsAppPhone(order.customer_phone);
-  const items = Array.isArray(order.items) ? order.items : [];
-  const lines = [
-    `Hello ${order.customer_name}, please confirm your order ${order.order_number}.`,
-    `Delivery address: ${order.customer_address}${order.customer_city ? ', ' + order.customer_city : ''}`,
-    '', 'Order items:',
-    ...items.map(item => `• ${item.name_en || item.name_ar || item.id}${item.variant ? ' (' + item.variant + ')' : ''} × ${item.qty} — ${formatOrderMoney(Number(item.unit_price) * Number(item.qty))} EGP`),
-    `Product subtotal: ${formatOrderMoney(order.subtotal)} EGP`,
-    order.discount_amount > 0 ? `Discount${order.discount_code ? ' (' + order.discount_code + ')' : ''}: −${formatOrderMoney(order.discount_amount)} EGP` : '',
-    `Products after discount: ${formatOrderMoney(order.product_total)} EGP`,
-    `Shipping: ${formatOrderMoney(order.shipping_fee)} EGP`,
-    `Grand total: ${formatOrderMoney(Number(order.product_total) + Number(order.shipping_fee))} EGP`,
-    '', 'Please reply to confirm your order.'
-  ].filter(Boolean);
-  window.open(`https://wa.me/${phone}?text=${encodeURIComponent(lines.join('\n'))}`, '_blank', 'noopener,noreferrer');
+  const whatsappWindow = window.open('about:blank', '_blank');
+  if (!whatsappWindow) {
+    showToast('Allow pop-ups to open WhatsApp confirmation.', 'error');
+    return;
+  }
+  saveOrderCard(id, whatsappWindow);
 }
 
 // ==============================================================================
