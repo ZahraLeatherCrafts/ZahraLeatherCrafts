@@ -3123,6 +3123,7 @@ img {
 .reviews-grid-public {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+  align-items: start;
   gap: 24px;
   margin-top: 36px;
 }
@@ -3181,7 +3182,6 @@ img {
   line-height: 1.65;
   color: var(--leather-espresso, #2d241e);
   font-style: italic;
-  flex: 1;
 }
 
 .public-review-photo-wrap {
