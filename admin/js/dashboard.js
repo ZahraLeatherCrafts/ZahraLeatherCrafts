@@ -1348,6 +1348,14 @@ function filterOrdersByStatus(status) {
 function renderOrders() {
   const container = document.getElementById('ordersContainer');
   if (!container) return;
+  const expandedOrderIds = new Set(
+    Array.from(container.querySelectorAll('.order-admin-card-full'))
+      .filter(card => {
+        const details = card.querySelector('.order-admin-details');
+        return details && !details.hidden;
+      })
+      .map(card => Number(card.dataset.orderId))
+  );
   const search = document.getElementById('ordersSearchInput');
   currentOrderSearch = search ? search.value.trim().toLowerCase() : currentOrderSearch;
   const filtered = allOrders.filter(order => {
@@ -1394,13 +1402,24 @@ function renderOrders() {
           <div class="order-admin-item-info"><strong>${escapeHtml(item.name_en || item.name_ar || item.id || 'Product')}</strong>${item.variant ? `<span>${escapeHtml(item.variant)}</span>` : ''}${item.custom_note ? `<span>Customization: ${escapeHtml(item.custom_note)}</span>` : ''}<span>${Number(item.qty) || 0} × ${formatOrderMoney(item.unit_price)} EGP</span></div>
           <strong class="order-admin-item-total">${formatOrderMoney(Number(item.qty) * Number(item.unit_price))} EGP</strong>
         </div>`).join('');
-    const customerDiscountRow = !isCustom && Number(order.discount_amount) > 0
+    const hasCustomerDiscount = !isCustom && Number(order.discount_amount) > 0;
+    const customerDiscountRow = hasCustomerDiscount
       ? `<div class="order-pricing-row"><span>Customer discount${order.discount_code ? ` · ${escapeHtml(order.discount_code)}` : ''}${Number(order.discount_percent) > 0 ? ` · ${formatOrderMoney(order.discount_percent)}%` : ''}</span><strong>−${formatOrderMoney(order.discount_amount)} EGP</strong></div>`
       : '';
     const hasSavedAdminCode = Boolean(order.admin_discount_code);
     const savedDiscountFeedback = hasSavedAdminCode
       ? `<span>✓ Code <strong>${escapeHtml(order.admin_discount_code)}</strong> applied (${formatOrderMoney(adminPercent)}% off products).</span><button type="button" class="btn-clear-discount-code" onclick="clearAdminOrderDiscount(${Number(order.id)}, this)">Remove</button>`
       : '';
+    const hasSavedAdminDiscount = hasSavedAdminCode || adminPercent > 0;
+    const paidIsSaved = order.paid_amount !== null && order.paid_amount !== undefined;
+    const secondPaidIsSaved = order.second_paid_amount !== null && order.second_paid_amount !== undefined;
+    const paid1Val = paidIsSaved ? Math.max(0, Number(order.paid_amount) || 0) : 0;
+    const paid2Val = secondPaidIsSaved ? Math.max(0, Number(order.second_paid_amount) || 0) : 0;
+    const paidAmountVal = paid1Val + paid2Val;
+    const productsFinalAmount = Math.max(0, baseProductTotal - adminDiscount);
+    const remainingProductAmount = Math.max(0, productsFinalAmount - paidAmountVal);
+    const hasKnownProductPrice = !isCustom || customPriceIsSaved;
+    const isTransactionComplete = hasKnownProductPrice && paidAmountVal >= productsFinalAmount && (productsFinalAmount > 0 || paidAmountVal > 0);
     const canSendWhatsApp = shippingIsSaved && (!isCustom || customPriceIsSaved);
     const grandMissingText = isCustom && !customPriceIsSaved
       ? 'Set product price & shipping fee to calculate'
@@ -1410,16 +1429,20 @@ function renderOrders() {
          <div class="order-pricing-row"><span>Product price</span><strong data-role="custom-product-price">${customPriceIsSaved ? formatOrderMoney(baseProductTotal) + ' EGP' : 'Set product price'}</strong></div>`
       : `<div class="order-pricing-row"><span>Original subtotal</span><strong>${formatOrderMoney(order.subtotal)} EGP</strong></div>
          ${customerDiscountRow}
-         <div class="order-pricing-row"><span>Product total after customer discount</span><strong>${formatOrderMoney(order.product_total)} EGP</strong></div>`;
+         ${hasCustomerDiscount ? `<div class="order-pricing-row"><span>Product total after customer discount</span><strong>${formatOrderMoney(order.product_total)} EGP</strong></div>` : ''}`;
+    const isExpanded = expandedOrderIds.has(Number(order.id));
     return `<article class="order-admin-card order-admin-card-full ${isCustom ? 'order-admin-card-custom' : ''}" data-order-id="${Number(order.id)}" data-validated-code="${escapeHtml(order.admin_discount_code || '')}" data-validated-percent="${hasSavedAdminCode ? escapeHtml(String(adminPercent)) : ''}">
       <header class="order-admin-card-top"><div>${isCustom ? '<span class="order-type-badge custom">🎨 Customized Order</span>' : ''}<strong>${escapeHtml(order.order_number)}</strong><span>${new Date(order.created_at).toLocaleString()}</span></div>
-        <select class="order-status-select ${orderStatusClass(order.status)}" data-field="status" aria-label="Order status" onchange="setOrderStatusAppearance(this)">${['Pending', 'Accepted & In Progress', 'Being Shipped', 'Done', 'Cancelled'].map(status => `<option value="${status}" ${order.status === status ? 'selected' : ''}>${status}</option>`).join('')}</select>
+        <div class="order-top-statuses">
+          <select class="order-status-select ${orderStatusClass(order.status)}" data-field="status" aria-label="Order status" onchange="onOrderStatusChange(this)">${['Pending', 'Accepted & In Progress', 'Ready for Shipment', 'Shipment Done', 'Cancelled'].map(status => `<option value="${status}" ${order.status === status ? 'selected' : ''}>${status}</option>`).join('')}</select>
+          <span class="order-transaction-status-badge ${isTransactionComplete ? 'complete' : 'pending'}" data-role="transaction-status-badge">${isTransactionComplete ? '🟢 Transaction Complete' : '🟡 Pending Transactions'}</span>
+        </div>
       </header>
       <div class="order-card-collapsed-summary">
         <div><strong>${escapeHtml(order.customer_name || '')}</strong><span>${escapeHtml(order.customer_phone || '')}</span></div>
-        <button type="button" class="order-expand-toggle" aria-expanded="false" aria-label="Show order details" onclick="toggleOrderCardDetails(this)"><span>Details</span><span class="order-expand-arrow" aria-hidden="true">⌄</span></button>
+        <button type="button" class="order-expand-toggle ${isExpanded ? 'expanded' : ''}" aria-expanded="${isExpanded ? 'true' : 'false'}" aria-label="${isExpanded ? 'Hide order details' : 'Show order details'}" onclick="toggleOrderCardDetails(this)"><span>Details</span><span class="order-expand-arrow" aria-hidden="true">⌄</span></button>
       </div>
-      <div class="order-admin-details" hidden>
+      <div class="order-admin-details" ${isExpanded ? '' : 'hidden'}>
       <section class="order-inline-section"><h4>Customer information</h4><div class="order-inline-grid">
         <label>Name<input class="form-input" data-field="customer_name" value="${escapeHtml(order.customer_name || '')}" /></label>
         <label>Phone<input class="form-input" data-field="customer_phone" value="${escapeHtml(order.customer_phone || '')}" /></label>
@@ -1429,32 +1452,72 @@ function renderOrders() {
         <label class="order-inline-full">Customer notes<textarea class="form-input" data-field="customer_notes" rows="2">${escapeHtml(order.customer_notes || '')}</textarea></label>
       </div></section>
       <section class="order-inline-section"><h4>${isCustom ? `Customized product request <small>${customImages.length} photo${customImages.length === 1 ? '' : 's'}</small>` : `Products <small>${items.length} item${items.length === 1 ? '' : 's'}</small>`}</h4>${itemHtml || '<p>No product details saved.</p>'}</section>
-      <section class="order-inline-section"><h4>Private admin comment</h4><textarea class="form-input order-note-field" data-field="internal_note" rows="3" placeholder="Private reminder for the admin">${escapeHtml(order.internal_note || '')}</textarea></section>
+      <section class="order-inline-section"><h4>Private admin comment</h4><textarea class="form-input order-note-field" data-field="internal_note" rows="3" placeholder="Private reminder for the admin">${escapeHtml(order.internal_note || '')}</textarea>
+        <div class="order-payment-tracker">
+          <div class="order-payment-inputs-grid">
+            <label class="order-payment-paid-field">1st payment paid (EGP)
+              <input class="form-input" data-field="paid_amount" type="number" min="0" step="0.01" placeholder="0" value="${paidIsSaved ? escapeHtml(String(order.paid_amount)) : ''}" oninput="updateOrderCardTotals(this.closest('.order-admin-card-full'))" />
+            </label>
+            <label class="order-payment-paid-field">2nd payment (Optional, EGP)
+              <input class="form-input" data-field="second_paid_amount" type="number" min="0" step="0.01" placeholder="0 (Optional)" value="${secondPaidIsSaved ? escapeHtml(String(order.second_paid_amount)) : ''}" oninput="updateOrderCardTotals(this.closest('.order-admin-card-full'))" />
+            </label>
+          </div>
+          <div class="order-payment-summary">
+            <div class="order-pricing-row"><span>Total customer payment</span><strong data-role="total-paid-amount">${formatOrderMoney(paidAmountVal)} EGP</strong></div>
+            <div class="order-pricing-row"><span>Products final amount (excl. shipping)</span><strong data-role="payment-products-total">${isCustom && !customPriceIsSaved ? 'Set product price to calculate' : formatOrderMoney(productsFinalAmount) + ' EGP'}</strong></div>
+            <div class="order-pricing-row order-payment-remaining-row"><span>Remaining on products</span><strong data-role="remaining-amount">${isCustom && !customPriceIsSaved ? 'Set product price to calculate' : (remainingProductAmount === 0 && paidAmountVal > 0 ? '0 EGP (Paid in full)' : formatOrderMoney(remainingProductAmount) + ' EGP')}</strong></div>
+          </div>
+        </div>
+      </section>
       <section class="order-inline-section"><h4>Pricing</h4>
         ${pricingSummaryTopHtml}
-        <div class="order-admin-discount-fields">
-          <label>Admin discount code
-            <div class="order-discount-code-input-group">
-              <input class="form-input" data-field="admin_discount_code" value="${escapeHtml(order.admin_discount_code || '')}" placeholder="Enter discount code" style="text-transform:uppercase" oninput="onAdminDiscountCodeInput(this.closest('.order-admin-card-full'))" onkeydown="if(event.key==='Enter'){event.preventDefault();applyAdminOrderDiscountCode(${Number(order.id)}, this);}" />
-              <button type="button" class="btn-apply-discount-code" onclick="applyAdminOrderDiscountCode(${Number(order.id)}, this)">Apply</button>
-            </div>
-          </label>
-          <label>Admin discount (%)
-            <input class="form-input" data-field="admin_discount_percent" type="number" min="0" max="100" step="0.01" value="${adminPercent || ''}" placeholder="0" oninput="onAdminDiscountPercentInput(this.closest('.order-admin-card-full'))" />
-          </label>
+        <div class="order-admin-discount-toggle-wrap" ${hasSavedAdminDiscount ? 'hidden' : ''}>
+          <button type="button" class="btn-show-admin-discount" onclick="toggleOrderAdminDiscountPanel(this)">🏷️ ＋ Add admin discount</button>
         </div>
-        <div class="order-discount-feedback ${hasSavedAdminCode ? 'success' : ''}" data-role="discount-feedback" aria-live="polite" ${hasSavedAdminCode ? '' : 'hidden'}>${savedDiscountFeedback}</div>
-        <div class="order-pricing-row"><span>Admin discount amount</span><strong data-role="admin-discount-amount">${formatOrderMoney(adminDiscount)} EGP</strong></div>
-        <div class="order-pricing-row"><span>Products after all discounts</span><strong data-role="discounted-product-total">${isCustom && !customPriceIsSaved ? 'Set product price to calculate' : formatOrderMoney(Math.max(0, baseProductTotal - adminDiscount)) + ' EGP'}</strong></div>
+        <div class="order-admin-discount-panel" ${hasSavedAdminDiscount ? '' : 'hidden'}>
+          <div class="order-admin-discount-fields">
+            <label>Admin discount code
+              <div class="order-discount-code-input-group">
+                <input class="form-input" data-field="admin_discount_code" value="${escapeHtml(order.admin_discount_code || '')}" placeholder="Enter discount code" style="text-transform:uppercase" oninput="onAdminDiscountCodeInput(this.closest('.order-admin-card-full'))" onkeydown="if(event.key==='Enter'){event.preventDefault();applyAdminOrderDiscountCode(${Number(order.id)}, this);}" />
+                <button type="button" class="btn-apply-discount-code" onclick="applyAdminOrderDiscountCode(${Number(order.id)}, this)">Apply</button>
+              </div>
+            </label>
+            <label>Admin discount (%)
+              <input class="form-input" data-field="admin_discount_percent" type="number" min="0" max="100" step="0.01" value="${adminPercent || ''}" placeholder="0" oninput="onAdminDiscountPercentInput(this.closest('.order-admin-card-full'))" />
+            </label>
+          </div>
+          <div class="order-discount-feedback ${hasSavedAdminCode ? 'success' : ''}" data-role="discount-feedback" aria-live="polite" ${hasSavedAdminCode ? '' : 'hidden'}>${savedDiscountFeedback}</div>
+          <div class="order-pricing-row"><span>Admin discount amount</span><strong data-role="admin-discount-amount">${formatOrderMoney(adminDiscount)} EGP</strong></div>
+        </div>
+        <div class="order-pricing-row" data-role="discounted-product-total-row" ${adminDiscount > 0 || adminPercent > 0 ? '' : 'hidden'}><span>Products after all discounts</span><strong data-role="discounted-product-total">${isCustom && !customPriceIsSaved ? 'Set product price to calculate' : formatOrderMoney(Math.max(0, baseProductTotal - adminDiscount)) + ' EGP'}</strong></div>
         <label class="order-shipping-field">Shipping fee (EGP)<input class="form-input" data-field="shipping_fee" type="number" min="0" step="0.01" placeholder="Enter fee; blank means not set" value="${shippingIsSaved ? escapeHtml(String(order.shipping_fee)) : ''}" oninput="updateOrderCardTotals(this.closest('.order-admin-card-full'))" /></label>
         <div class="order-pricing-row order-grand-total"><span>Grand total</span><strong data-role="grand-total">${grand === null ? grandMissingText : formatOrderMoney(grand) + ' EGP'}</strong></div>
+        <div class="order-pricing-row order-payment-remaining-row"><span>Remaining on total (incl. shipping)</span><strong data-role="remaining-grand-total">${grand === null ? grandMissingText : (Math.max(0, grand - paidAmountVal) === 0 && paidAmountVal > 0 ? '0 EGP (Paid in full)' : formatOrderMoney(Math.max(0, grand - paidAmountVal)) + ' EGP')}</strong></div>
       </section>
       <section class="order-inline-section"><h4>Message note for customer</h4><textarea class="form-input order-note-field" data-field="customer_message_note" rows="3" placeholder="Optional note appended to the WhatsApp message, such as production time">${escapeHtml(order.customer_message_note || '')}</textarea></section>
+      <div class="order-status-quick-actions">
+        <button type="button" class="btn-status-quick ready ${order.status === 'Ready for Shipment' ? 'is-current' : ''}" onclick="setOrderQuickStatus(${Number(order.id)}, 'Ready for Shipment')" ${order.status === 'Ready for Shipment' || order.status === 'Shipment Done' || order.status === 'Cancelled' ? 'disabled' : ''}>📦 ${order.status === 'Ready for Shipment' ? 'Ready for shipment ✓' : 'Ready for shipment'}</button>
+        <button type="button" class="btn-status-quick done ${order.status === 'Shipment Done' ? 'is-current' : ''}" onclick="setOrderQuickStatus(${Number(order.id)}, 'Shipment Done')" ${order.status === 'Shipment Done' || order.status === 'Cancelled' ? 'disabled' : ''}>✅ ${order.status === 'Shipment Done' ? 'Shipment done ✓' : 'Shipment done'}</button>
+      </div>
       <footer class="order-card-actions"><button type="button" class="btn-modal-save" onclick="saveOrderCard(${Number(order.id)})">Save changes</button>
+        <button type="button" class="btn-delete-order" data-role="delete-order-btn" onclick="deleteCancelledOrder(${Number(order.id)}, this)" ${order.status === 'Cancelled' ? '' : 'hidden'}>🗑️ Delete order</button>
         ${canSendWhatsApp ? `<div class="order-wa-send-group"><select class="order-wa-lang-select" data-field="wa_lang" aria-label="WhatsApp message language"><option value="ar">🇪🇬 عربي (مصري)</option><option value="en">🇬🇧 English</option></select><button type="button" class="btn-add-primary" onclick="sendOrderConfirmationWhatsApp(${Number(order.id)})">Send Confirmation via WhatsApp</button></div>` : `<span class="order-wa-hint">${isCustom ? 'Save a product price and shipping fee to enable WhatsApp confirmation.' : 'Save a shipping fee to enable WhatsApp confirmation.'}</span>`}</footer>
       </div>
     </article>`;
   }).join('');
+}
+
+function toggleOrderAdminDiscountPanel(button) {
+  const card = button && button.closest('.order-admin-card-full');
+  if (!card) return;
+  const toggleWrap = card.querySelector('.order-admin-discount-toggle-wrap');
+  const panel = card.querySelector('.order-admin-discount-panel');
+  if (toggleWrap) toggleWrap.hidden = true;
+  if (panel) {
+    panel.hidden = false;
+    const codeInput = panel.querySelector('[data-field="admin_discount_code"]');
+    if (codeInput) codeInput.focus();
+  }
 }
 
 function toggleOrderCardDetails(button) {
@@ -1474,6 +1537,44 @@ function orderStatusClass(status) {
 
 function setOrderStatusAppearance(select) {
   select.className = 'order-status-select ' + orderStatusClass(select.value);
+}
+
+function onOrderStatusChange(select) {
+  setOrderStatusAppearance(select);
+  const card = select.closest('.order-admin-card-full');
+  const deleteBtn = card && card.querySelector('[data-role="delete-order-btn"]');
+  if (deleteBtn) {
+    deleteBtn.hidden = select.value !== 'Cancelled';
+  }
+}
+
+async function deleteCancelledOrder(id, buttonEl) {
+  const order = allOrders.find(item => Number(item.id) === Number(id));
+  if (!order) return;
+  if (!confirm(`Permanently delete order #${order.order_number}? This cannot be undone.`)) return;
+  if (buttonEl) {
+    buttonEl.disabled = true;
+    buttonEl.textContent = 'Deleting…';
+  }
+  try {
+    const { error } = await supabaseClient.from('orders').delete().eq('id', Number(id));
+    if (error) throw error;
+    allOrders = allOrders.filter(item => Number(item.id) !== Number(id));
+    const pendingBadge = document.getElementById('navOrdersBadge');
+    const pendingCount = allOrders.filter(item => item.status === 'Pending').length;
+    if (pendingBadge) {
+      pendingBadge.textContent = pendingCount;
+      pendingBadge.style.display = pendingCount ? 'inline-flex' : 'none';
+    }
+    renderOrders();
+    showToast(`Order #${order.order_number} permanently deleted.`, 'success');
+  } catch (err) {
+    showToast('Could not delete order: ' + err.message, 'error');
+    if (buttonEl) {
+      buttonEl.disabled = false;
+      buttonEl.textContent = '🗑️ Delete order';
+    }
+  }
 }
 
 function getOrderCardBaseProductTotal(card, order) {
@@ -1501,9 +1602,48 @@ function updateOrderCardTotals(card) {
   const shippingValue = card.querySelector('[data-field="shipping_fee"]').value;
   const grand = (!hasPrice || shippingValue === '') ? null : productTotal + Math.max(0, Number(shippingValue) || 0);
   card.querySelector('[data-role="admin-discount-amount"]').textContent = formatOrderMoney(discount) + ' EGP';
+  const discountedRow = card.querySelector('[data-role="discounted-product-total-row"]');
+  if (discountedRow) discountedRow.hidden = !(percent > 0 || discount > 0);
   card.querySelector('[data-role="discounted-product-total"]').textContent = hasPrice ? formatOrderMoney(productTotal) + ' EGP' : 'Set product price to calculate';
+  const paymentProductsEl = card.querySelector('[data-role="payment-products-total"]');
+  const remainingEl = card.querySelector('[data-role="remaining-amount"]');
+  const totalPaidEl = card.querySelector('[data-role="total-paid-amount"]');
+  const paidInput = card.querySelector('[data-field="paid_amount"]');
+  const secondPaidInput = card.querySelector('[data-field="second_paid_amount"]');
+  const paid1Val = Math.max(0, Number(paidInput ? paidInput.value : 0) || 0);
+  const paid2Val = Math.max(0, Number(secondPaidInput ? secondPaidInput.value : 0) || 0);
+  const paidVal = paid1Val + paid2Val;
+  const remaining = Math.max(0, productTotal - paidVal);
+  if (totalPaidEl) {
+    totalPaidEl.textContent = formatOrderMoney(paidVal) + ' EGP';
+  }
+  if (paymentProductsEl) {
+    paymentProductsEl.textContent = hasPrice ? formatOrderMoney(productTotal) + ' EGP' : 'Set product price to calculate';
+  }
+  if (remainingEl) {
+    remainingEl.textContent = !hasPrice
+      ? 'Set product price to calculate'
+      : (remaining === 0 && paidVal > 0 ? '0 EGP (Paid in full)' : formatOrderMoney(remaining) + ' EGP');
+  }
+  const txBadge = card.querySelector('[data-role="transaction-status-badge"]');
+  if (txBadge) {
+    const isComplete = hasPrice && paidVal >= productTotal && (productTotal > 0 || paidVal > 0);
+    txBadge.className = 'order-transaction-status-badge ' + (isComplete ? 'complete' : 'pending');
+    txBadge.textContent = isComplete ? '🟢 Transaction Complete' : '🟡 Pending Transactions';
+  }
   const grandMissingText = !hasPrice ? 'Set product price & shipping fee to calculate' : 'Set shipping fee to calculate';
   card.querySelector('[data-role="grand-total"]').textContent = grand === null ? grandMissingText : formatOrderMoney(grand) + ' EGP';
+  const remainingGrandEl = card.querySelector('[data-role="remaining-grand-total"]');
+  if (remainingGrandEl) {
+    if (grand === null) {
+      remainingGrandEl.textContent = grandMissingText;
+    } else {
+      const remainingTotal = Math.max(0, grand - paidVal);
+      remainingGrandEl.textContent = remainingTotal === 0 && paidVal > 0
+        ? '0 EGP (Paid in full)'
+        : formatOrderMoney(remainingTotal) + ' EGP';
+    }
+  }
 }
 
 function showOrderDiscountFeedback(card, type, messageHtml) {
@@ -1752,6 +1892,20 @@ async function saveOrderCard(id, whatsappWindow = null, waLang = 'ar') {
   const adminPercent = Number(get('admin_discount_percent').value) || 0;
   const shippingValue = get('shipping_fee').value;
   const shippingFee = shippingValue === '' ? null : Number(shippingValue);
+  const paidRaw = get('paid_amount') ? get('paid_amount').value : '';
+  const paidAmount = paidRaw === '' ? null : Number(paidRaw);
+  const secondPaidRaw = get('second_paid_amount') ? get('second_paid_amount').value : '';
+  const secondPaidAmount = secondPaidRaw === '' ? null : Number(secondPaidRaw);
+  if (paidAmount !== null && (!Number.isFinite(paidAmount) || paidAmount < 0)) {
+    showToast('1st payment amount must be zero or greater.', 'error');
+    if (whatsappWindow) whatsappWindow.close();
+    return false;
+  }
+  if (secondPaidAmount !== null && (!Number.isFinite(secondPaidAmount) || secondPaidAmount < 0)) {
+    showToast('2nd payment amount must be zero or greater.', 'error');
+    if (whatsappWindow) whatsappWindow.close();
+    return false;
+  }
   if (!get('customer_name').value.trim() || !get('customer_phone').value.trim() || !get('customer_address').value.trim()) {
     showToast('Name, phone, and delivery address are required.', 'error');
     if (whatsappWindow) whatsappWindow.close();
@@ -1770,6 +1924,12 @@ async function saveOrderCard(id, whatsappWindow = null, waLang = 'ar') {
   const adminDiscountAmount = isCustom && customPrice === null
     ? 0
     : Math.round(effectiveProductTotal * adminPercent / 100);
+  const totalPaidAmount = (paidAmount || 0) + (secondPaidAmount || 0);
+  let nextStatus = get('status').value;
+  const autoAccepted = order.status === 'Pending' && nextStatus === 'Pending' && totalPaidAmount > 0;
+  if (autoAccepted) {
+    nextStatus = 'Accepted & In Progress';
+  }
   const updates = {
     customer_name: get('customer_name').value.trim(),
     customer_phone: get('customer_phone').value.trim(),
@@ -1781,9 +1941,11 @@ async function saveOrderCard(id, whatsappWindow = null, waLang = 'ar') {
     admin_discount_percent: adminPercent,
     admin_discount_amount: adminDiscountAmount,
     shipping_fee: shippingFee,
+    paid_amount: paidAmount,
+    second_paid_amount: secondPaidAmount,
     internal_note: get('internal_note').value,
     customer_message_note: get('customer_message_note').value,
-    status: get('status').value,
+    status: nextStatus,
     updated_at: new Date().toISOString()
   };
   if (isCustom) {
@@ -1802,7 +1964,12 @@ async function saveOrderCard(id, whatsappWindow = null, waLang = 'ar') {
     const pendingCount = allOrders.filter(item => item.status === 'Pending').length;
     if (pendingBadge) { pendingBadge.textContent = pendingCount; pendingBadge.style.display = pendingCount ? 'inline-flex' : 'none'; }
     renderOrders();
-    showToast('Order updated successfully.', 'success');
+    showToast(
+      autoAccepted
+        ? 'Order saved and status automatically updated to Accepted & In Progress.'
+        : 'Order updated successfully.',
+      'success'
+    );
     if (whatsappWindow) {
       const savedOrder = allOrders.find(item => Number(item.id) === Number(id));
       const phone = normalizeEgyptianWhatsAppPhone(savedOrder.customer_phone);
@@ -1817,6 +1984,17 @@ async function saveOrderCard(id, whatsappWindow = null, waLang = 'ar') {
   } finally {
     if (saveButton) { saveButton.disabled = false; saveButton.textContent = 'Save changes'; }
   }
+}
+
+async function setOrderQuickStatus(id, targetStatus) {
+  const card = document.querySelector(`.order-admin-card-full[data-order-id="${Number(id)}"]`);
+  if (!card) return;
+  const select = card.querySelector('[data-field="status"]');
+  if (select) {
+    select.value = targetStatus;
+    setOrderStatusAppearance(select);
+  }
+  await saveOrderCard(id);
 }
 
 function formatOrderMoney(value) {
@@ -1899,7 +2077,12 @@ async function saveOrderEdits(event) {
     const pendingOrders = allOrders.filter(order => order.status === 'Pending').length;
     if (pendingBadge) { pendingBadge.textContent = pendingOrders; pendingBadge.style.display = pendingOrders ? 'inline-flex' : 'none'; }
     renderOrders();
-    showToast('Order updated successfully.', 'success');
+    showToast(
+      autoAccepted
+        ? 'Order saved and status automatically updated to Accepted & In Progress.'
+        : 'Order updated successfully.',
+      'success'
+    );
     openOrderModal(id);
   } catch (error) {
     showToast('Could not save order: ' + error.message, 'error');
