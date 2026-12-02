@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <title>Admin Dashboard — Zahra Leather Crafts</title>
-  <link rel="stylesheet" href="css/admin.css?v=4.2" />
+  <link rel="stylesheet" href="css/admin.css?v=4.9" />
   <link rel="icon" type="image/png" href="../assets/icons/logo-transparent.png" />
   <meta name="robots" content="noindex, nofollow" />
 </head>
@@ -210,8 +210,8 @@
         <button class="chip active" data-order-status="all" onclick="filterOrdersByStatus('all')">All</button>
         <button class="chip" data-order-status="Pending" onclick="filterOrdersByStatus('Pending')">Pending</button>
         <button class="chip" data-order-status="Accepted &amp; In Progress" onclick="filterOrdersByStatus('Accepted & In Progress')">Accepted &amp; In Progress</button>
-        <button class="chip" data-order-status="Being Shipped" onclick="filterOrdersByStatus('Being Shipped')">Being Shipped</button>
-        <button class="chip" data-order-status="Done" onclick="filterOrdersByStatus('Done')">Done</button>
+        <button class="chip" data-order-status="Ready for Shipment" onclick="filterOrdersByStatus('Ready for Shipment')">Ready for Shipment</button>
+        <button class="chip" data-order-status="Shipment Done" onclick="filterOrdersByStatus('Shipment Done')">Shipment Done</button>
         <button class="chip" data-order-status="Cancelled" onclick="filterOrdersByStatus('Cancelled')">Cancelled</button>
       </div></div>
       <div class="results-header"><span class="results-count" id="ordersCount">Loading orders…</span></div>
@@ -237,34 +237,65 @@
           </svg>
           <input type="search" id="discountsSearchInput" placeholder="Search discount codes…" autocomplete="off" />
         </div>
-        <button class="btn-add-primary" onclick="openAddDiscountModal()">
+        <button class="btn-add-primary" onclick="toggleDiscountVisibility()">
           <span class="plus-icon">＋</span>
-          <span class="btn-text">New Code</span>
+          <span class="btn-text" id="toggleDiscountBtnText">Add Discount Code</span>
         </button>
       </div>
 
-      <div class="results-header">
-        <span class="results-count" id="discountsCount">Loading discount codes…</span>
-        <button class="btn-reload" onclick="loadDiscounts()" title="Refresh discounts">
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-            <polyline points="23 4 23 10 17 10"></polyline>
-            <polyline points="1 20 1 14 7 14"></polyline>
-            <path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"></path>
-          </svg>
-          Refresh
-        </button>
-      </div>
+      <div id="addDiscountFormContainer" style="display:none; margin-bottom: 20px; padding: 15px; border: 1px solid var(--border-light); border-radius: var(--radius-md); background: #faf8f5;">
+        <h3 style="margin-bottom: 10px;">New Discount Code</h3>
+        <form id="discountForm" onsubmit="handleDiscountFormSubmit(event)">
+          <div class="form-group">
+            <label for="discountCodeInput">Discount Code <span class="required">*</span></label>
+            <input type="text" id="discountCodeInput" placeholder="e.g. WELCOME10" style="text-transform:uppercase; font-weight:700; letter-spacing:1px;" required />
+            <small>Customers will type this code in their cart</small>
+          </div>
 
-      <div id="discountsLoadingState" class="loading-state" style="display:none">
-        <div class="app-spinner"></div>
-        <p>Loading discount codes…</p>
-      </div>
+          <div class="form-row-2">
+            <div class="form-group">
+              <label for="discountPercentInput">Discount Percentage (%) <span class="required">*</span></label>
+              <div class="price-input-wrap">
+                <input type="number" id="discountPercentInput" placeholder="10" min="1" max="100" required />
+                <span class="currency-tag">%</span>
+              </div>
+            </div>
+            <div class="form-group">
+              <label for="discountMinValueInput">Min Cart Value (EGP)</label>
+              <div class="price-input-wrap">
+                <input type="number" id="discountMinValueInput" placeholder="0 (Optional)" min="0" step="50" />
+                <span class="currency-tag">EGP</span>
+              </div>
+            </div>
+          </div>
 
-      <div id="discountsEmptyState" class="empty-state" style="display:none">
-        <div class="empty-icon">🏷️</div>
-        <h3>No discount codes found</h3>
-        <p>Create promotional codes to offer discounts in customer carts.</p>
-        <button class="btn-secondary" onclick="openAddDiscountModal()">Create First Code</button>
+          <div class="form-group">
+            <label for="discountDaysInput">Active Duration in Days <small>(Optional)</small></label>
+            <input type="number" id="discountDaysInput" placeholder="e.g. 30 (Leave blank for no expiration)" min="1" />
+            <small id="discountExpiryHint">Set days this code stays valid from creation</small>
+          </div>
+
+          <div class="form-group">
+            <label for="discountMaxUsesInput">Maximum Uses <small>(Optional)</small></label>
+            <input type="number" id="discountMaxUsesInput" placeholder="e.g. 10 (Leave blank for unlimited)" min="1" step="1" />
+            <small>After this number of completed checkout uses, the code deactivates automatically.</small>
+          </div>
+
+          <div class="switches-card" style="margin-top: 14px;">
+            <label class="switch-row" for="discountIsActiveInput">
+              <div class="switch-info">
+                <span class="switch-title">Active Status</span>
+                <span class="switch-desc">Turn off to temporarily disable this code</span>
+              </div>
+              <div class="toggle-switch">
+                <input type="checkbox" id="discountIsActiveInput" checked />
+                <span class="slider"></span>
+              </div>
+            </label>
+          </div>
+
+          <button type="submit" class="btn-modal-save" id="saveDiscountBtn" style="width: 100%;">Save Code</button>
+        </form>
       </div>
 
       <div class="discount-codes-table-wrap" id="discountsTableWrap">
@@ -763,7 +794,7 @@
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="js/config.js?v=2.4"></script>
   <script src="js/auth.js?v=2.4"></script>
-  <script src="js/dashboard.js?v=4.3"></script>
+  <script src="js/dashboard.js?v=5.1"></script>
 
 </body>
 </html>
