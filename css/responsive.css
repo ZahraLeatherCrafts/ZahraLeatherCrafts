@@ -338,8 +338,14 @@
   }
 
   .custom-banner-image-wrap {
-    min-height: 300px;
+    min-height: 0;
+    height: auto;
     order: -1;
+  }
+
+  .custom-banner-image-wrap img {
+    height: auto;
+    max-height: 420px;
   }
 
   .about-teaser-grid {
@@ -348,7 +354,8 @@
   }
 
   .about-teaser-image-wrap img {
-    height: 340px;
+    height: auto;
+    max-height: 420px;
   }
 
   .product-detail-grid {
