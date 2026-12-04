@@ -9,9 +9,9 @@
     content="Zahra Leather Crafts in Alexandria, Egypt — Handcrafted bags, wallets, passport holders, belts, and bespoke leather goods with custom name and calligraphy engravings." />
 
   <!-- Stylesheets -->
-  <link rel="stylesheet" href="css/style.css?v=3.5" />
+  <link rel="stylesheet" href="css/style.css?v=4.9" />
   <link rel="stylesheet" href="css/rtl.css" />
-  <link rel="stylesheet" href="css/responsive.css?v=4.2" />
+  <link rel="stylesheet" href="css/responsive.css?v=4.3" />
   <link rel="icon" type="image/png" href="assets/icons/logo-transparent.png" />
 </head>
 
@@ -664,6 +664,12 @@
           </div>
 
           <div class="form-group">
+            <label for="checkoutCity" class="form-label" data-i18n="fieldCityLabel">City *</label>
+            <input type="text" id="checkoutCity" class="form-input" required
+              data-i18n-placeholder="fieldCityPlaceholder" placeholder="e.g. Alexandria" autocomplete="address-level2" />
+          </div>
+
+          <div class="form-group">
             <label for="checkoutAddress" class="form-label" data-i18n="fieldAddressLabel">Full Shipping Address
               *</label>
             <textarea id="checkoutAddress" class="form-textarea" required
@@ -774,6 +780,12 @@
           </div>
 
           <div class="form-group">
+            <label for="customOrderCity" class="form-label" data-i18n="fieldCityLabel">City *</label>
+            <input type="text" id="customOrderCity" class="form-input" required
+              data-i18n-placeholder="fieldCityPlaceholder" placeholder="e.g. Alexandria" autocomplete="address-level2" />
+          </div>
+
+          <div class="form-group">
             <label for="customOrderLocation" class="form-label" data-i18n="customOrderLocationLabel">Delivery Location *</label>
             <input type="text" id="customOrderLocation" class="form-input" required
               data-i18n-placeholder="customOrderLocationPlaceholder" placeholder="City, area, and address" autocomplete="street-address" />
@@ -862,9 +874,9 @@
 
   <!-- Scripts -->
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-  <script src="js/data.js?v=3.2"></script>
+  <script src="js/data.js?v=3.4"></script>
   <script src="js/cart.js?v=3.1"></script>
-  <script src="js/app.js?v=3.5"></script>
+  <script src="js/app.js?v=3.7"></script>
   <script src="js/supabase-client.js?v=3.0"></script>
   <script src="js/reviews.js?v=3.0"></script>
   <script>

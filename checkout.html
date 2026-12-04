@@ -1,0 +1,225 @@
+<!DOCTYPE html>
+<html lang="en" dir="ltr">
+
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Checkout — Zahra Leather Crafts</title>
+  <meta name="description" content="Complete your order details for Zahra Leather Crafts handcrafted leather goods." />
+
+  <link rel="stylesheet" href="css/style.css?v=4.1" />
+  <link rel="stylesheet" href="css/rtl.css" />
+  <link rel="stylesheet" href="css/responsive.css?v=4.3" />
+  <link rel="icon" type="image/png" href="assets/icons/logo-transparent.png" />
+</head>
+
+<body class="home-page-texture checkout-page">
+
+  <!-- Minimal Checkout Header -->
+  <header class="checkout-page-header">
+    <div class="container checkout-page-header-inner">
+      <a href="shop.html" class="checkout-back-link" id="checkoutBackToShopLink">← Back to Shop</a>
+      <a href="index.html" class="brand-logo-link" aria-label="Zahra Leather Crafts Home">
+        <img src="assets/icons/logo-transparent.png" alt="Zahra Leather Crafts Logo" class="brand-logo-img" />
+      </a>
+      <button type="button" class="lang-switcher-btn" aria-label="Switch Language">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <circle cx="12" cy="12" r="10" />
+          <line x1="2" y1="12" x2="22" y2="12" />
+          <path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z" />
+        </svg>
+        <span class="lang-switcher-text">العربية</span>
+      </button>
+    </div>
+  </header>
+
+  <main class="checkout-main">
+    <div class="container">
+
+      <!-- Empty Cart View -->
+      <section class="checkout-empty-card" id="checkoutEmptyView" hidden>
+        <div class="checkout-empty-icon">🛍️</div>
+        <h1 id="checkoutEmptyTitle">Your cart is empty</h1>
+        <p id="checkoutEmptyDesc">Add handcrafted leather pieces to your cart before proceeding to checkout.</p>
+        <a href="shop.html" class="btn-primary" id="checkoutBrowseBtn">Browse Products</a>
+      </section>
+
+      <!-- Step 1: Full-Page Checkout Form -->
+      <section class="checkout-layout" id="checkoutFormView" hidden>
+        <div class="checkout-form-card">
+          <h1 class="checkout-page-title" id="checkoutPageHeading">Customer &amp; Delivery Information</h1>
+          <p class="checkout-page-subtitle" id="checkoutPageSubheading">Fill in your delivery details below to send your order to Zahra's workshop.</p>
+
+          <form id="fullCheckoutForm">
+            <div class="form-group">
+              <label for="checkoutPageName" class="form-label" data-i18n="fieldNameLabel">Full Name *</label>
+              <input type="text" id="checkoutPageName" class="form-input" required autocomplete="name"
+                data-i18n-placeholder="fieldNamePlaceholder" placeholder="e.g. Omar Al-Fayed" />
+            </div>
+
+            <div class="custom-order-fields-row">
+              <div class="form-group">
+                <label for="checkoutPagePhone" class="form-label" data-i18n="fieldPhoneLabel">Phone Number / WhatsApp *</label>
+                <input type="tel" id="checkoutPagePhone" class="form-input" required autocomplete="tel"
+                  data-i18n-placeholder="fieldPhonePlaceholder" placeholder="e.g. 01012345678" />
+              </div>
+
+              <div class="form-group">
+                <label for="checkoutPageSecondaryPhone" class="form-label" data-i18n="fieldSecondaryPhoneLabel">Secondary Phone Number *</label>
+                <input type="tel" id="checkoutPageSecondaryPhone" class="form-input" required autocomplete="tel"
+                  data-i18n-placeholder="fieldSecondaryPhonePlaceholder" placeholder="e.g. 01012345678" />
+              </div>
+            </div>
+
+            <div class="form-group">
+              <label for="checkoutPageCity" class="form-label" data-i18n="fieldCityLabel">City *</label>
+              <input type="text" id="checkoutPageCity" class="form-input" required autocomplete="address-level2"
+                data-i18n-placeholder="fieldCityPlaceholder" placeholder="e.g. Alexandria" />
+            </div>
+
+            <div class="form-group">
+              <label for="checkoutPageAddress" class="form-label" data-i18n="fieldAddressLabel">Full Shipping Address *</label>
+              <textarea id="checkoutPageAddress" class="form-textarea" required autocomplete="street-address"
+                data-i18n-placeholder="fieldAddressPlaceholder" placeholder="City, area, street, building, and landmark"></textarea>
+            </div>
+
+            <div class="form-group">
+              <label for="checkoutPageNotes" class="form-label" data-i18n="fieldCustomLabel">Additional Notes (Optional)</label>
+              <textarea id="checkoutPageNotes" class="form-textarea"
+                data-i18n-placeholder="fieldCustomPlaceholder" placeholder="Any special requests or customization notes"></textarea>
+            </div>
+
+            <p class="checkout-order-feedback" id="checkoutPageFeedback" hidden></p>
+
+            <button type="submit" class="btn-primary checkout-submit-btn" id="checkoutPageSubmitBtn">
+              Send Order
+            </button>
+          </form>
+        </div>
+
+        <aside class="checkout-summary-card" aria-label="Order summary">
+          <h2 class="checkout-summary-title" id="checkoutSummaryTitle">Order Summary</h2>
+          <div class="checkout-summary-items" id="checkoutPageItems"></div>
+
+          <div class="cart-discount-section checkout-promo-section">
+            <div class="cart-discount-input-row" id="checkoutPromoInputRow">
+              <input type="text" id="checkoutPromoInput" class="cart-discount-input" placeholder="PROMO CODE" maxlength="20" />
+              <button type="button" id="checkoutPromoApplyBtn" class="cart-discount-btn">Apply</button>
+            </div>
+            <div id="checkoutPromoMsg" class="cart-discount-msg"></div>
+            <div id="checkoutPromoAppliedBox" class="cart-discount-applied-box" style="display: none;">
+              <div>
+                <span class="cart-discount-applied-code" id="checkoutPromoCodeName"></span>
+                <span style="font-size: 0.78rem; color: #2d9d61;" id="checkoutPromoPercent"></span>
+              </div>
+              <button type="button" class="btn-remove-coupon" id="checkoutPromoRemoveBtn" title="Remove discount">✕</button>
+            </div>
+          </div>
+
+          <div class="checkout-totals-breakdown">
+            <div class="checkout-breakdown-row" id="checkoutSubtotalRow" style="display: none;">
+              <span id="checkoutSubtotalLabel">Subtotal</span>
+              <span id="checkoutSubtotalVal">0 EGP</span>
+            </div>
+            <div class="checkout-breakdown-row checkout-discount-val" id="checkoutDiscountRow" style="display: none;">
+              <span id="checkoutDiscountLabel">Discount</span>
+              <span id="checkoutDiscountVal">-0 EGP</span>
+            </div>
+            <div class="checkout-breakdown-row checkout-breakdown-total">
+              <span id="checkoutTotalLabel">Total</span>
+              <strong id="checkoutPageTotal">0 EGP</strong>
+            </div>
+            <p class="checkout-shipping-subnote" id="checkoutShippingNote">Shipping fees will be calculated after confirmation</p>
+          </div>
+        </aside>
+      </section>
+
+      <!-- Step 2: Order Confirmation View -->
+      <section class="order-confirm-wrap" id="checkoutConfirmationView" hidden>
+
+        <!-- Collapsible Order Summary Bar -->
+        <div class="order-confirm-summary-bar">
+          <button type="button" class="order-confirm-summary-toggle" id="confirmSummaryToggle" aria-expanded="false">
+            <span class="order-confirm-summary-label">
+              <span id="confirmSummaryToggleText">Order summary</span>
+              <span class="order-confirm-chevron" aria-hidden="true">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                  <polyline points="6 9 12 15 18 9"></polyline>
+                </svg>
+              </span>
+            </span>
+            <strong class="order-confirm-summary-total" id="confirmSummaryTotal">0 EGP</strong>
+          </button>
+          <div class="order-confirm-summary-panel" id="confirmSummaryPanel" hidden>
+            <div class="checkout-summary-items" id="confirmSummaryItems"></div>
+            <div class="checkout-totals-breakdown" id="confirmSummaryTotals"></div>
+          </div>
+        </div>
+
+        <!-- Confirmation Hero Header -->
+        <div class="order-confirm-header">
+          <div class="order-confirm-check" aria-hidden="true">
+            <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+              <polyline points="20 6 9 17 4 12" />
+            </svg>
+          </div>
+          <div>
+            <p class="order-confirm-number" id="confirmOrderNumber">Confirmation #ORD-1001</p>
+            <h1 class="order-confirm-thanks" id="confirmThanksHeading">Thank you!</h1>
+          </div>
+        </div>
+
+        <!-- Card 1: Your order is confirmed -->
+        <div class="order-confirm-card">
+          <h2 id="confirmCard1Title">Your order is confirmed</h2>
+          <p id="confirmCard1Text">You'll receive a confirmation message on WhatsApp within 24 hours.</p>
+          <a href="#" target="_blank" rel="noopener noreferrer" class="order-confirm-wa-btn" id="confirmWhatsAppBtn">
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+              <path d="M12.04 2c-5.46 0-9.91 4.45-9.91 9.91 0 1.75.46 3.45 1.32 4.95L2.05 22l5.25-1.38c1.45.79 3.08 1.21 4.74 1.21 5.46 0 9.91-4.45 9.91-9.91 0-2.65-1.03-5.14-2.9-7.01A9.82 9.82 0 0012.04 2z" />
+            </svg>
+            <span id="confirmWhatsAppBtnText">Confirm via WhatsApp Now</span>
+          </a>
+        </div>
+
+        <!-- Card 2: Order details -->
+        <div class="order-confirm-card">
+          <h2 id="confirmCard3Title">Order details</h2>
+          <p id="confirmCard3Subtitle">You'll receive shipping and delivery updates directly on WhatsApp.</p>
+
+          <div class="order-confirm-detail-group">
+            <h3 id="confirmContactTitle">Contact information</h3>
+            <p class="order-confirm-detail-row" id="confirmCustomerName"></p>
+            <p class="order-confirm-detail-row" id="confirmPhonePrimary"></p>
+            <p class="order-confirm-detail-row" id="confirmPhoneSecondary" hidden></p>
+          </div>
+
+          <div class="order-confirm-detail-group">
+            <h3 id="confirmAddressTitle">Shipping address</h3>
+            <p class="order-confirm-detail-row" id="confirmCityLine"></p>
+            <p class="order-confirm-detail-row" id="confirmAddressLine"></p>
+          </div>
+
+          <div class="order-confirm-detail-group" id="confirmNotesGroup" hidden>
+            <h3 id="confirmNotesTitle">Additional notes</h3>
+            <p id="confirmNotesText"></p>
+          </div>
+        </div>
+
+        <div class="order-confirm-footer-actions">
+          <a href="shop.html" class="btn-primary" id="confirmContinueBtn">Continue Shopping</a>
+        </div>
+
+      </section>
+
+    </div>
+  </main>
+
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="js/data.js?v=3.4"></script>
+  <script src="js/cart.js?v=3.1"></script>
+  <script src="js/app.js?v=3.7"></script>
+  <script src="js/supabase-client.js?v=3.0"></script>
+  <script src="js/checkout.js?v=1.4"></script>
+</body>
+
+</html>
