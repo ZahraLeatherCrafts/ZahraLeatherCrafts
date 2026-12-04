@@ -1440,7 +1440,7 @@ function renderOrders() {
       </header>
       <div class="order-card-collapsed-summary">
         <div><strong>${escapeHtml(order.customer_name || '')}</strong><span>${escapeHtml(order.customer_phone || '')}</span></div>
-        <button type="button" class="order-expand-toggle ${isExpanded ? 'expanded' : ''}" aria-expanded="${isExpanded ? 'true' : 'false'}" aria-label="${isExpanded ? 'Hide order details' : 'Show order details'}" onclick="toggleOrderCardDetails(this)"><span>Details</span><span class="order-expand-arrow" aria-hidden="true">⌄</span></button>
+        <button type="button" class="order-expand-toggle ${isExpanded ? 'expanded' : ''}" aria-expanded="${isExpanded ? 'true' : 'false'}" aria-label="${isExpanded ? 'Hide order details' : 'Show order details'}" onclick="toggleOrderCardDetails(this)"><span>Details</span><span class="order-expand-arrow" aria-hidden="true"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"></polyline></svg></span></button>
       </div>
       <div class="order-admin-details" ${isExpanded ? '' : 'hidden'}>
       <section class="order-inline-section"><h4>Customer information</h4><div class="order-inline-grid">
@@ -1450,26 +1450,20 @@ function renderOrders() {
         <label>City<input class="form-input" data-field="customer_city" value="${escapeHtml(order.customer_city || '')}" /></label>
         <label class="order-inline-full">Delivery address<textarea class="form-input" data-field="customer_address" rows="2">${escapeHtml(order.customer_address || '')}</textarea></label>
         <label class="order-inline-full">Customer notes<textarea class="form-input" data-field="customer_notes" rows="2">${escapeHtml(order.customer_notes || '')}</textarea></label>
+        <label class="order-inline-full">Private admin comment<textarea class="form-input order-note-field" data-field="internal_note" rows="3" placeholder="Private reminder for the admin">${escapeHtml(order.internal_note || '')}</textarea></label>
+      </div>
+      <div class="order-info-save-row">
+        <button type="button" class="btn-save-info-icon" onclick="saveOrderCard(${Number(order.id)})" title="Save changes" aria-label="Save changes">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"></path>
+            <polyline points="17 21 17 13 7 13 7 21"></polyline>
+            <polyline points="7 3 7 8 15 8"></polyline>
+          </svg>
+          <span>Save</span>
+        </button>
       </div></section>
       <section class="order-inline-section"><h4>${isCustom ? `Customized product request <small>${customImages.length} photo${customImages.length === 1 ? '' : 's'}</small>` : `Products <small>${items.length} item${items.length === 1 ? '' : 's'}</small>`}</h4>${itemHtml || '<p>No product details saved.</p>'}</section>
-      <section class="order-inline-section"><h4>Private admin comment</h4><textarea class="form-input order-note-field" data-field="internal_note" rows="3" placeholder="Private reminder for the admin">${escapeHtml(order.internal_note || '')}</textarea>
-        <div class="order-payment-tracker">
-          <div class="order-payment-inputs-grid">
-            <label class="order-payment-paid-field">1st payment paid (EGP)
-              <input class="form-input" data-field="paid_amount" type="number" min="0" step="0.01" placeholder="0" value="${paidIsSaved ? escapeHtml(String(order.paid_amount)) : ''}" oninput="updateOrderCardTotals(this.closest('.order-admin-card-full'))" />
-            </label>
-            <label class="order-payment-paid-field">2nd payment (Optional, EGP)
-              <input class="form-input" data-field="second_paid_amount" type="number" min="0" step="0.01" placeholder="0 (Optional)" value="${secondPaidIsSaved ? escapeHtml(String(order.second_paid_amount)) : ''}" oninput="updateOrderCardTotals(this.closest('.order-admin-card-full'))" />
-            </label>
-          </div>
-          <div class="order-payment-summary">
-            <div class="order-pricing-row"><span>Total customer payment</span><strong data-role="total-paid-amount">${formatOrderMoney(paidAmountVal)} EGP</strong></div>
-            <div class="order-pricing-row"><span>Products final amount (excl. shipping)</span><strong data-role="payment-products-total">${isCustom && !customPriceIsSaved ? 'Set product price to calculate' : formatOrderMoney(productsFinalAmount) + ' EGP'}</strong></div>
-            <div class="order-pricing-row order-payment-remaining-row"><span>Remaining on products</span><strong data-role="remaining-amount">${isCustom && !customPriceIsSaved ? 'Set product price to calculate' : (remainingProductAmount === 0 && paidAmountVal > 0 ? '0 EGP (Paid in full)' : formatOrderMoney(remainingProductAmount) + ' EGP')}</strong></div>
-          </div>
-        </div>
-      </section>
-      <section class="order-inline-section"><h4>Pricing</h4>
+      <section class="order-inline-section order-pricing-section"><h4>Pricing</h4>
         ${pricingSummaryTopHtml}
         <div class="order-admin-discount-toggle-wrap" ${hasSavedAdminDiscount ? 'hidden' : ''}>
           <button type="button" class="btn-show-admin-discount" onclick="toggleOrderAdminDiscountPanel(this)">🏷️ ＋ Add admin discount</button>
@@ -1490,7 +1484,36 @@ function renderOrders() {
           <div class="order-pricing-row"><span>Admin discount amount</span><strong data-role="admin-discount-amount">${formatOrderMoney(adminDiscount)} EGP</strong></div>
         </div>
         <div class="order-pricing-row" data-role="discounted-product-total-row" ${adminDiscount > 0 || adminPercent > 0 ? '' : 'hidden'}><span>Products after all discounts</span><strong data-role="discounted-product-total">${isCustom && !customPriceIsSaved ? 'Set product price to calculate' : formatOrderMoney(Math.max(0, baseProductTotal - adminDiscount)) + ' EGP'}</strong></div>
-        <label class="order-shipping-field">Shipping fee (EGP)<input class="form-input" data-field="shipping_fee" type="number" min="0" step="0.01" placeholder="Enter fee; blank means not set" value="${shippingIsSaved ? escapeHtml(String(order.shipping_fee)) : ''}" oninput="updateOrderCardTotals(this.closest('.order-admin-card-full'))" /></label>
+      </section>
+      <section class="order-inline-section"><h4>Payments</h4>
+        <div class="order-payment-tracker">
+          <div class="order-payment-inputs-grid">
+            <label class="order-payment-paid-field">1st payment paid (EGP)
+              <input class="form-input" data-field="paid_amount" type="number" min="0" step="0.01" placeholder="0" value="${paidIsSaved ? escapeHtml(String(order.paid_amount)) : ''}" oninput="updateOrderCardTotals(this.closest('.order-admin-card-full'))" />
+            </label>
+            <label class="order-payment-paid-field">2nd payment (Optional, EGP)
+              <input class="form-input" data-field="second_paid_amount" type="number" min="0" step="0.01" placeholder="0 (Optional)" value="${secondPaidIsSaved ? escapeHtml(String(order.second_paid_amount)) : ''}" oninput="updateOrderCardTotals(this.closest('.order-admin-card-full'))" />
+            </label>
+          </div>
+          <div class="order-payment-summary">
+            <div class="order-pricing-row"><span>Total customer payment</span><strong data-role="total-paid-amount">${formatOrderMoney(paidAmountVal)} EGP</strong></div>
+            <div class="order-pricing-row"><span>Products final amount (excl. shipping)</span><strong data-role="payment-products-total">${isCustom && !customPriceIsSaved ? 'Set product price to calculate' : formatOrderMoney(productsFinalAmount) + ' EGP'}</strong></div>
+            <div class="order-pricing-row order-payment-remaining-row"><span>Remaining on products</span><strong data-role="remaining-amount">${isCustom && !customPriceIsSaved ? 'Set product price to calculate' : (remainingProductAmount === 0 && paidAmountVal > 0 ? '0 EGP (Paid in full)' : formatOrderMoney(remainingProductAmount) + ' EGP')}</strong></div>
+          </div>
+        </div>
+        <div class="order-info-save-row">
+          <button type="button" class="btn-save-info-icon" onclick="saveOrderCard(${Number(order.id)})" title="Save changes" aria-label="Save changes">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"></path>
+              <polyline points="17 21 17 13 7 13 7 21"></polyline>
+              <polyline points="7 3 7 8 15 8"></polyline>
+            </svg>
+            <span>Save</span>
+          </button>
+        </div>
+      </section>
+      <section class="order-inline-section"><h4>Shipping fees</h4>
+        <label class="order-shipping-field" style="margin-top:0">Shipping fee (EGP)<input class="form-input" data-field="shipping_fee" type="number" min="0" step="0.01" placeholder="Enter fee; blank means not set" value="${shippingIsSaved ? escapeHtml(String(order.shipping_fee)) : ''}" oninput="updateOrderCardTotals(this.closest('.order-admin-card-full'))" /></label>
         <div class="order-pricing-row order-grand-total"><span>Grand total</span><strong data-role="grand-total">${grand === null ? grandMissingText : formatOrderMoney(grand) + ' EGP'}</strong></div>
         <div class="order-pricing-row order-payment-remaining-row"><span>Remaining on total (incl. shipping)</span><strong data-role="remaining-grand-total">${grand === null ? grandMissingText : (Math.max(0, grand - paidAmountVal) === 0 && paidAmountVal > 0 ? '0 EGP (Paid in full)' : formatOrderMoney(Math.max(0, grand - paidAmountVal)) + ' EGP')}</strong></div>
       </section>
@@ -1501,7 +1524,7 @@ function renderOrders() {
       </div>
       <footer class="order-card-actions"><button type="button" class="btn-modal-save" onclick="saveOrderCard(${Number(order.id)})">Save changes</button>
         <button type="button" class="btn-delete-order" data-role="delete-order-btn" onclick="deleteCancelledOrder(${Number(order.id)}, this)" ${order.status === 'Cancelled' ? '' : 'hidden'}>🗑️ Delete order</button>
-        ${canSendWhatsApp ? `<div class="order-wa-send-group"><select class="order-wa-lang-select" data-field="wa_lang" aria-label="WhatsApp message language"><option value="ar">🇪🇬 عربي (مصري)</option><option value="en">🇬🇧 English</option></select><button type="button" class="btn-add-primary" onclick="sendOrderConfirmationWhatsApp(${Number(order.id)})">Send Confirmation via WhatsApp</button></div>` : `<span class="order-wa-hint">${isCustom ? 'Save a product price and shipping fee to enable WhatsApp confirmation.' : 'Save a shipping fee to enable WhatsApp confirmation.'}</span>`}</footer>
+        ${canSendWhatsApp ? `<div class="order-wa-send-group"><select class="order-wa-lang-select" data-field="wa_lang" aria-label="WhatsApp message language"><option value="ar">عربي (مصري)</option><option value="en">English</option></select><button type="button" class="btn-add-primary" onclick="sendOrderConfirmationWhatsApp(${Number(order.id)})">Send Confirmation via WhatsApp</button></div>` : `<span class="order-wa-hint">${isCustom ? 'Save a product price and shipping fee to enable WhatsApp confirmation.' : 'Save a shipping fee to enable WhatsApp confirmation.'}</span>`}</footer>
       </div>
     </article>`;
   }).join('');
@@ -2652,9 +2675,9 @@ function renderDiscounts() {
         <td><strong>${minCartText}</strong></td>
         <td><small style="color:${isExpired ? 'var(--danger)' : 'var(--text-muted)'}; font-weight:600;">${validityText}<br>Uses: ${usageText}</small></td>
         <td>
-          <label class="toggle-switch" style="width:36px; height:20px;">
+          <label class="toggle-switch toggle-switch-sm">
             <input type="checkbox" ${isActive && !isExpired ? 'checked' : ''} onchange="toggleDiscountActive('${d.id}', this.checked)" />
-            <span class="slider" style="border-radius:20px;"></span>
+            <span class="slider"></span>
           </label>
         </td>
         <td style="text-align:right;">
