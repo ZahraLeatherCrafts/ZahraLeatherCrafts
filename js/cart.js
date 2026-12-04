@@ -120,9 +120,10 @@
       return Math.max(0, subtotal - discount);
     },
 
-    addItem: function (product, qty, customNote, customerInfo) {
+    addItem: function (product, qty, customNote, customerInfo, variant) {
       var cart = loadCart();
-      var existing = cart.find(function (i) { return i.id === product.id; });
+      variant = variant || '';
+      var existing = cart.find(function (i) { return i.id === product.id && (i.variant || '') === variant; });
       if (existing) {
         existing.qty += (qty || 1);
         if (customNote) existing.customNote = customNote;
@@ -139,6 +140,7 @@
           price: product.price,
           image: product.image,
           qty: qty || 1,
+          variant: variant,
           customNote: customNote || '',
           customerName: customerInfo ? customerInfo.customerName : '',
           customerPhone: customerInfo ? customerInfo.customerPhone : '',

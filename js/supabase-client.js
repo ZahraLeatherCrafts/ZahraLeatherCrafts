@@ -6,7 +6,6 @@
 (function () {
   const SUPABASE_URL = 'https://qzyszxyzgxruhjwexrnn.supabase.co';
   const SUPABASE_ANON_KEY = 'sb_publishable_eUdZyIx7UjRg0cBDa3e7Qw_GQUW-cwH';
-
   let client = null;
   if (window.supabase && typeof window.supabase.createClient === 'function') {
     client = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);

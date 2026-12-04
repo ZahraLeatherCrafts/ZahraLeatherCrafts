@@ -399,6 +399,8 @@
         var customerName = document.getElementById('customOrderName').value.trim();
         var phone = document.getElementById('customOrderPhone').value.trim();
         var secondaryPhone = document.getElementById('customOrderSecondaryPhone').value.trim();
+        var cityEl = document.getElementById('customOrderCity');
+        var city = cityEl ? cityEl.value.trim() : '';
         var location = document.getElementById('customOrderLocation').value.trim();
         var description = document.getElementById('customOrderDescription').value.trim();
         var color = document.getElementById('customOrderColor').value.trim();
@@ -447,6 +449,7 @@
             customer_name: customerName,
             customer_phone: phone,
             customer_secondary_phone: secondaryPhone,
+            customer_city: city,
             customer_address: location,
             description: description,
             color: color,
@@ -513,7 +516,8 @@
       var chk = document.getElementById('cartCheckoutBtn');
       if (chk) chk.addEventListener('click', function () {
         if (!window.ZahraCart || window.ZahraCart.getCount() === 0) return;
-        self.closeCartDrawer(); self.openCheckoutModal();
+        self.closeCartDrawer();
+        window.location.href = 'checkout.html';
       });
       window.addEventListener('zahra:cartchange', function () { self.renderCartDrawer(); });
       window.addEventListener('zahra:langchange', function () { self.renderCartDrawer(); });
@@ -890,9 +894,10 @@
       var customerName = g('checkoutFullName');
       var customerPhone = g('checkoutPhone');
       var customerSecondaryPhone = g('checkoutSecondaryPhone');
+      var customerCity = g('checkoutCity');
       var customerAddress = g('checkoutAddress');
       var customerNotes = g('checkoutNotes');
-      if (!customerName || !customerPhone || !customerSecondaryPhone || !customerAddress) {
+      if (!customerName || !customerPhone || !customerSecondaryPhone || !customerCity || !customerAddress) {
         alert(TRANSLATIONS[lang].validationAlert);
         return;
       }
