@@ -120,13 +120,20 @@
       return Math.max(0, subtotal - discount);
     },
 
-    addItem: function (product, qty, customNote, customerInfo, variant) {
+    addItem: function (product, qty, customNote, customerInfo, variant, customImages) {
       var cart = loadCart();
-      variant = variant || '';
-      var existing = cart.find(function (i) { return i.id === product.id && (i.variant || '') === variant; });
+      variant = String(variant || '').trim();
+      customNote = String(customNote || '').trim();
+      customImages = Array.isArray(customImages) ? customImages.filter(Boolean).map(String) : [];
+      var customImagesKey = JSON.stringify(customImages);
+      var existing = cart.find(function (i) {
+        return i.id === product.id &&
+          (i.variant || '') === variant &&
+          (i.customNote || '') === customNote &&
+          JSON.stringify(Array.isArray(i.customImages) ? i.customImages : []) === customImagesKey;
+      });
       if (existing) {
         existing.qty += (qty || 1);
-        if (customNote) existing.customNote = customNote;
         if (customerInfo) {
           existing.customerName = customerInfo.customerName;
           existing.customerPhone = customerInfo.customerPhone;
@@ -141,7 +148,8 @@
           image: product.image,
           qty: qty || 1,
           variant: variant,
-          customNote: customNote || '',
+          customNote: customNote,
+          customImages: customImages,
           customerName: customerInfo ? customerInfo.customerName : '',
           customerPhone: customerInfo ? customerInfo.customerPhone : '',
           customerAddress: customerInfo ? customerInfo.customerAddress : ''
@@ -150,17 +158,40 @@
       saveCart(cart);
     },
 
-    removeItem: function (productId) {
-      var cart = loadCart().filter(function (i) { return i.id !== productId; });
+    removeItem: function (productId, itemIndex) {
+      var cart = loadCart();
+      if (typeof itemIndex === 'number' && !isNaN(itemIndex) && itemIndex >= 0 && itemIndex < cart.length && cart[itemIndex].id === productId) {
+        cart.splice(itemIndex, 1);
+      } else {
+        cart = cart.filter(function (i) { return i.id !== productId; });
+      }
       saveCart(cart);
     },
 
-    updateQty: function (productId, newQty) {
+    updateQty: function (productId, newQty, itemIndex) {
       var cart = loadCart();
-      var item = cart.find(function (i) { return i.id === productId; });
+      var item = (typeof itemIndex === 'number' && !isNaN(itemIndex) && itemIndex >= 0 && itemIndex < cart.length && cart[itemIndex].id === productId)
+        ? cart[itemIndex]
+        : cart.find(function (i) { return i.id === productId; });
       if (item) {
         item.qty = Math.max(1, newQty);
         saveCart(cart);
+      }
+    },
+
+    updateCustomNote: function (itemIndex, newNote) {
+      var cart = loadCart();
+      if (typeof itemIndex === 'number' && !isNaN(itemIndex) && itemIndex >= 0 && itemIndex < cart.length) {
+        cart[itemIndex].customNote = String(newNote || '').trim();
+        localStorage.setItem(CART_KEY, JSON.stringify(cart));
+      }
+    },
+
+    updateCustomImages: function (itemIndex, newImages) {
+      var cart = loadCart();
+      if (typeof itemIndex === 'number' && !isNaN(itemIndex) && itemIndex >= 0 && itemIndex < cart.length) {
+        cart[itemIndex].customImages = Array.isArray(newImages) ? newImages.filter(Boolean).map(String) : [];
+        localStorage.setItem(CART_KEY, JSON.stringify(cart));
       }
     },
 

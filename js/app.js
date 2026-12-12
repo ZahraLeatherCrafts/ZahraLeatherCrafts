@@ -6,6 +6,14 @@
 (function () {
   'use strict';
 
+  function escapeHtml(str) {
+    return String(str || '')
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;');
+  }
+
   var initialLang = localStorage.getItem('zahra_lang');
   if (!initialLang) { initialLang = 'en'; localStorage.setItem('zahra_lang', 'en'); }
 
@@ -62,7 +70,7 @@
       });
       document.querySelectorAll('[data-i18n-placeholder]').forEach(function (el) {
         var key = el.getAttribute('data-i18n-placeholder');
-        if (dict[key]) el.setAttribute('placeholder', dict[key]);
+        if (typeof dict[key] === 'string') el.setAttribute('placeholder', dict[key]);
       });
       document.querySelectorAll('.lang-switcher-text').forEach(function (el) {
         el.textContent = dict.languageName;
@@ -154,6 +162,39 @@
       }
       updateLink();
       window.addEventListener('zahra:langchange', updateLink);
+    },
+
+    uploadCustomOrderImages: async function (files, prefix) {
+      var list = Array.prototype.slice.call(files || []).filter(Boolean);
+      if (!list.length) return [];
+      var client = window.zahraSupabaseClient;
+      if (!client && window.supabase && typeof window.supabase.createClient === 'function') {
+        client = window.supabase.createClient('https://qzyszxyzgxruhjwexrnn.supabase.co', 'sb_publishable_eUdZyIx7UjRg0cBDa3e7Qw_GQUW-cwH');
+        window.zahraSupabaseClient = client;
+      }
+      if (!client) throw new Error('The upload service is unavailable. Please try again shortly.');
+
+      var uploadedUrls = [];
+      for (var i = 0; i < list.length; i++) {
+        var file = list[i];
+        if (file.size && file.size > 10 * 1024 * 1024) {
+          throw new Error(this.currentLang === 'ar' ? 'حجم الصورة يجب ألا يتجاوز 10 ميجابايت.' : 'Each photo must be 10 MB or smaller.');
+        }
+        var ext = (file.name && file.name.indexOf('.') !== -1) ? file.name.split('.').pop().replace(/[^a-zA-Z0-9]/g, '') : 'jpg';
+        var fileName = (prefix || 'custom') + '-' + Date.now() + '-' + i + '-' + Math.random().toString(36).slice(2, 8) + '.' + (ext || 'jpg');
+        var bucket = 'custom-order-images';
+        var upRes = await client.storage.from(bucket).upload(fileName, file, { cacheControl: '3600', upsert: false });
+        if (upRes.error && (String(upRes.error.message || '').indexOf('not found') !== -1 || String(upRes.error.message || '').indexOf('NoSuchBucket') !== -1 || upRes.error.statusCode === '404')) {
+          bucket = 'review-images';
+          upRes = await client.storage.from(bucket).upload(fileName, file, { cacheControl: '3600', upsert: false });
+        }
+        if (upRes.error) throw upRes.error;
+        var pubRes = client.storage.from(bucket).getPublicUrl(fileName);
+        if (pubRes && pubRes.data && pubRes.data.publicUrl) {
+          uploadedUrls.push(pubRes.data.publicUrl);
+        }
+      }
+      return uploadedUrls;
     },
 
     setupCustomOrderModal: function () {
@@ -415,34 +456,14 @@
         showFeedback(isAr ? 'جارٍ رفع الصور وحفظ طلبك المخصص…' : 'Uploading photos and saving your custom order…', false);
 
         try {
-          var client = window.zahraSupabaseClient;
-          if (!client && window.supabase && typeof window.supabase.createClient === 'function') {
-            client = window.supabase.createClient('https://qzyszxyzgxruhjwexrnn.supabase.co', 'sb_publishable_eUdZyIx7UjRg0cBDa3e7Qw_GQUW-cwH');
-            window.zahraSupabaseClient = client;
-          }
-          if (!client) throw new Error('The order service is unavailable. Please try again shortly.');
-
-          var uploadedUrls = [];
-          for (var i = 0; i < selectedFiles.length; i++) {
-            var file = selectedFiles[i];
-            var ext = (file.name && file.name.indexOf('.') !== -1) ? file.name.split('.').pop().replace(/[^a-zA-Z0-9]/g, '') : 'jpg';
-            var fileName = 'custom-' + Date.now() + '-' + i + '-' + Math.random().toString(36).slice(2, 8) + '.' + (ext || 'jpg');
-            var bucket = 'custom-order-images';
-            var upRes = await client.storage.from(bucket).upload(fileName, file, { cacheControl: '3600', upsert: false });
-            if (upRes.error && (String(upRes.error.message || '').indexOf('not found') !== -1 || String(upRes.error.message || '').indexOf('NoSuchBucket') !== -1 || upRes.error.statusCode === '404')) {
-              bucket = 'review-images';
-              upRes = await client.storage.from(bucket).upload(fileName, file, { cacheControl: '3600', upsert: false });
-            }
-            if (upRes.error) throw upRes.error;
-            var pubRes = client.storage.from(bucket).getPublicUrl(fileName);
-            if (pubRes && pubRes.data && pubRes.data.publicUrl) {
-              uploadedUrls.push(pubRes.data.publicUrl);
-            }
-          }
+          var uploadedUrls = await self.uploadCustomOrderImages(selectedFiles, 'custom');
 
           if (uploadedUrls.length === 0) {
             throw new Error(isAr ? 'تعذر رفع الصور، يرجى المحاولة مرة أخرى.' : 'Could not upload photos. Please try again.');
           }
+
+          var client = window.zahraSupabaseClient;
+          if (!client) throw new Error('The order service is unavailable. Please try again shortly.');
 
           if (submitBtn) submitBtn.textContent = isAr ? 'جارٍ حفظ الطلب…' : 'Saving custom order…';
           var payload = {
@@ -746,20 +767,30 @@
       }
       if (emptyEl) emptyEl.style.display = 'none';
       if (footerEl) footerEl.style.display = 'block';
-      itemsEl.innerHTML = items.map(function (item) {
+      itemsEl.innerHTML = items.map(function (item, idx) {
         var n = isAr ? item.name_ar : item.name_en;
-        return '<div class="cart-item" data-id="' + item.id + '">' +
-          '<img src="' + item.image + '" class="cart-item-img" alt="' + n + '" />' +
+        var customNote = String(item.customNote || '').trim();
+        var customImages = Array.isArray(item.customImages) ? item.customImages.filter(Boolean) : [];
+        var variant = String(item.variant || '').trim();
+        var thumbsHtml = customImages.length
+          ? '<div class="cart-item-custom-thumbs">' + customImages.map(function (url) {
+              return '<img src="' + escapeHtml(url) + '" class="cart-item-custom-thumb" alt="Custom photo" />';
+            }).join('') + '</div>'
+          : '';
+        return '<div class="cart-item" data-id="' + escapeHtml(item.id) + '" data-idx="' + idx + '">' +
+          '<img src="' + escapeHtml(item.image) + '" class="cart-item-img" alt="' + escapeHtml(n) + '" />' +
           '<div class="cart-item-info">' +
-          '<p class="cart-item-name">' + n + '</p>' +
-          (item.customNote ? '<p class="cart-item-note">✨ ' + item.customNote + '</p>' : '') +
+          '<p class="cart-item-name">' + escapeHtml(n) + '</p>' +
+          (variant ? '<p class="cart-item-note">' + escapeHtml(variant) + '</p>' : '') +
+          (customNote ? '<p class="cart-item-note">✨ ' + escapeHtml(customNote) + '</p>' : '') +
+          thumbsHtml +
           '<p class="cart-item-price">' + (item.price * item.qty) + ' <span>' + cur + '</span></p>' +
           '<div class="cart-item-qty-row">' +
-          '<button class="cart-qty-btn js-cart-qty-dec" data-id="' + item.id + '" aria-label="-">−</button>' +
+          '<button class="cart-qty-btn js-cart-qty-dec" data-id="' + escapeHtml(item.id) + '" data-idx="' + idx + '" aria-label="-">−</button>' +
           '<span class="cart-qty-value">' + item.qty + '</span>' +
-          '<button class="cart-qty-btn js-cart-qty-inc" data-id="' + item.id + '" aria-label="+">+</button>' +
+          '<button class="cart-qty-btn js-cart-qty-inc" data-id="' + escapeHtml(item.id) + '" data-idx="' + idx + '" aria-label="+">+</button>' +
           '</div></div>' +
-          '<button class="cart-remove-btn js-cart-remove" data-id="' + item.id + '" aria-label="' + dict.cartRemoveItem + '">' +
+          '<button class="cart-remove-btn js-cart-remove" data-id="' + escapeHtml(item.id) + '" data-idx="' + idx + '" aria-label="' + escapeHtml(dict.cartRemoveItem) + '">' +
           '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>' +
           '</button></div>';
       }).join('');
@@ -809,19 +840,27 @@
       itemsEl.querySelectorAll('.js-cart-qty-dec').forEach(function (btn) {
         btn.addEventListener('click', function () {
           var id = btn.getAttribute('data-id');
-          var item = window.ZahraCart.getItems().find(function (i) { return i.id === id; });
-          if (item) { item.qty <= 1 ? window.ZahraCart.removeItem(id) : window.ZahraCart.updateQty(id, item.qty - 1); }
+          var idx = parseInt(btn.getAttribute('data-idx'), 10);
+          var itemsList = window.ZahraCart.getItems();
+          var item = (!isNaN(idx) && itemsList[idx] && itemsList[idx].id === id) ? itemsList[idx] : itemsList.find(function (i) { return i.id === id; });
+          if (item) { item.qty <= 1 ? window.ZahraCart.removeItem(id, idx) : window.ZahraCart.updateQty(id, item.qty - 1, idx); }
         });
       });
       itemsEl.querySelectorAll('.js-cart-qty-inc').forEach(function (btn) {
         btn.addEventListener('click', function () {
           var id = btn.getAttribute('data-id');
-          var item = window.ZahraCart.getItems().find(function (i) { return i.id === id; });
-          if (item) window.ZahraCart.updateQty(id, item.qty + 1);
+          var idx = parseInt(btn.getAttribute('data-idx'), 10);
+          var itemsList = window.ZahraCart.getItems();
+          var item = (!isNaN(idx) && itemsList[idx] && itemsList[idx].id === id) ? itemsList[idx] : itemsList.find(function (i) { return i.id === id; });
+          if (item) window.ZahraCart.updateQty(id, item.qty + 1, idx);
         });
       });
       itemsEl.querySelectorAll('.js-cart-remove').forEach(function (btn) {
-        btn.addEventListener('click', function () { window.ZahraCart.removeItem(btn.getAttribute('data-id')); });
+        btn.addEventListener('click', function () {
+          var id = btn.getAttribute('data-id');
+          var idx = parseInt(btn.getAttribute('data-idx'), 10);
+          window.ZahraCart.removeItem(id, idx);
+        });
       });
     },
 
@@ -858,10 +897,20 @@
       var cur = isAr ? SITE_CONFIG.currency_ar : SITE_CONFIG.currency_en;
       var itemsHtml = window.ZahraCart.getItems().map(function (item) {
         var n = isAr ? item.name_ar : item.name_en;
+        var customNote = String(item.customNote || '').trim();
+        var customImages = Array.isArray(item.customImages) ? item.customImages.filter(Boolean) : [];
+        var variant = String(item.variant || '').trim();
+        var thumbsHtml = customImages.length
+          ? '<div class="checkout-item-custom-thumbs">' + customImages.map(function (url) {
+              return '<img src="' + escapeHtml(url) + '" class="checkout-item-custom-thumb" alt="Custom photo" />';
+            }).join('') + '</div>'
+          : '';
         return '<div class="checkout-summary-item">' +
-          '<img src="' + item.image + '" class="checkout-summary-thumb" alt="' + n + '" />' +
-          '<div class="checkout-summary-info"><p class="checkout-item-name">' + n + '</p>' +
-          (item.customNote ? '<p class="checkout-item-note">✨ ' + item.customNote + '</p>' : '') + '</div>' +
+          '<img src="' + escapeHtml(item.image) + '" class="checkout-summary-thumb" alt="' + escapeHtml(n) + '" />' +
+          '<div class="checkout-summary-info"><p class="checkout-item-name">' + escapeHtml(n) + '</p>' +
+          (variant ? '<p class="checkout-item-note">' + escapeHtml(variant) + '</p>' : '') +
+          (customNote ? '<p class="checkout-item-note checkout-item-custom"><strong>' + escapeHtml(isAr ? 'طلب تخصيص إضافي:' : 'Additional Custom Request:') + '</strong> ' + escapeHtml(customNote) + '</p>' : '') +
+          thumbsHtml + '</div>' +
           '<div class="checkout-item-qty-price">' +
           '<span class="checkout-item-qty">x ' + item.qty + '</span>' +
           '</div></div>';
@@ -926,7 +975,13 @@
           customer_notes: customerNotes,
           discount_code: appliedCoupon && appliedCoupon.code ? appliedCoupon.code : null,
           items: window.ZahraCart.getItems().map(function (item) {
-            return { id: item.id, qty: item.qty, custom_note: item.customNote || '', variant: item.variant || '' };
+            return {
+              id: item.id,
+              qty: item.qty,
+              custom_note: item.customNote || '',
+              custom_images: Array.isArray(item.customImages) ? item.customImages : [],
+              variant: item.variant || ''
+            };
           })
         };
         var result = await client.rpc('create_customer_order', { p_order: payload });

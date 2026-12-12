@@ -143,6 +143,13 @@
   document.addEventListener('DOMContentLoaded', function () {
     if (document.getElementById('shopProductsGrid')) {
       initShop();
+      document.addEventListener('zahra:categories-updated', function () {
+        if (window.HIDDEN_CATEGORY_IDS && window.HIDDEN_CATEGORY_IDS.has(currentCategory)) {
+          currentCategory = 'all';
+        }
+        setupCategoryTabs();
+        renderShopProducts();
+      });
     }
   });
 })();

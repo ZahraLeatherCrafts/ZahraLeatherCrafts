@@ -47,6 +47,68 @@
     return str.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
   }
 
+  async function isPublicReviewsEnabled(sb) {
+    try {
+      const { data: setting } = await sb
+        .from('website_content')
+        .select('image_url')
+        .eq('id', 'homepage_reviews_enabled')
+        .maybeSingle();
+      return !(setting && setting.image_url === 'false');
+    } catch (err) {
+      return true;
+    }
+  }
+
+  function deduplicateReviews(rows) {
+    const seen = new Set();
+    return (rows || []).filter(r => {
+      const key = `${String(r.customer_name || '').trim()}||${String(r.comment || '').trim()}`;
+      if (seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    });
+  }
+
+  function renderPublicReviewCard(r, isAr) {
+    const stars = renderStars(r.rating);
+    const date = formatDate(r.created_at, isAr);
+    const hasImage = r.image_url && r.show_image !== false;
+    const initial = (r.customer_name || 'Z').trim().charAt(0).toUpperCase();
+
+    return `
+      <article class="public-review-card">
+        <div class="public-review-header">
+          <div class="public-review-stars">${stars}</div>
+          <span class="public-review-date">${date}</span>
+        </div>
+
+        ${hasImage ? `
+          <a class="public-review-photo-link" href="${escapeHtml(r.image_url)}" target="_blank" rel="noopener noreferrer" aria-label="Open customer review photo">
+            <div class="public-review-photo-wrap">
+              <img src="${escapeHtml(r.image_url)}" alt="Customer review photo" loading="lazy" onerror="this.parentElement.parentElement.style.display='none'" />
+            </div>
+          </a>
+        ` : ''}
+
+        <p class="public-review-comment">“${escapeHtml(r.comment)}”</p>
+
+        <div class="public-review-author">
+          <div class="public-review-avatar">${initial}</div>
+          <div>
+            <div class="public-review-name">${escapeHtml(r.customer_name)}${r.location ? ' — ' + escapeHtml(r.location) : ''}</div>
+            <div class="public-review-verified">
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor">
+                <path d="M9 16.17L4.83 12l-1.42 1.41L9 19 21 7l-1.41-1.41z"/>
+              </svg>
+              <span>${isAr ? 'مشتري موثق' : 'Verified Buyer'}</span>
+            </div>
+          </div>
+        </div>
+      </article>
+    `;
+  }
+
   // ─── 1. LOAD HOMEPAGE REVIEWS ───────────────────────────────────────────
   async function loadHomepageReviews() {
     const container = document.getElementById('homepageReviewsContainer');
@@ -59,61 +121,33 @@
     const isAr = lang === 'ar';
 
     try {
+      const secEl = document.getElementById('homepage-reviews');
+      const enabled = await isPublicReviewsEnabled(sb);
+      if (!enabled) {
+        if (secEl) secEl.style.display = 'none';
+        container.innerHTML = '';
+        return;
+      }
+
       const { data, error } = await sb
         .from('reviews')
         .select('*')
         .eq('status', 'approved')
         .order('display_order', { ascending: true })
         .order('created_at', { ascending: false })
-        .limit(6);
+        .limit(24);
 
       if (error) {
         console.warn('[Zahra Reviews] Could not load homepage reviews:', error.message);
         return;
       }
 
-      if (data && data.length > 0) {
-        container.innerHTML = data.map(r => {
-          const stars = renderStars(r.rating);
-          const date = formatDate(r.created_at, isAr);
-          const hasImage = r.image_url && r.show_image !== false;
-          const initial = (r.customer_name || 'Z').trim().charAt(0).toUpperCase();
-
-          return `
-            <article class="public-review-card">
-              <div class="public-review-header">
-                <div class="public-review-stars">${stars}</div>
-                <span class="public-review-date">${date}</span>
-              </div>
-
-              ${hasImage ? `
-                <a class="public-review-photo-link" href="${escapeHtml(r.image_url)}" target="_blank" rel="noopener noreferrer" aria-label="Open customer review photo">
-                  <div class="public-review-photo-wrap">
-                    <img src="${escapeHtml(r.image_url)}" alt="Customer leather piece" loading="lazy" onerror="this.parentElement.parentElement.style.display='none'" />
-                  </div>
-                </a>
-              ` : ''}
-
-              <p class="public-review-comment">“${escapeHtml(r.comment)}”</p>
-
-              <div class="public-review-author">
-                <div class="public-review-avatar">${initial}</div>
-                <div>
-                  <div class="public-review-name">${escapeHtml(r.customer_name)}${r.location ? ' — ' + escapeHtml(r.location) : ''}</div>
-                  <div class="public-review-verified">
-                    <svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor">
-                      <path d="M9 16.17L4.83 12l-1.42 1.41L9 19 21 7l-1.41-1.41z"/>
-                    </svg>
-                    <span>${isAr ? 'مشتري موثق' : 'Verified Buyer'}</span>
-                  </div>
-                </div>
-              </div>
-            </article>
-          `;
-        }).join('');
+      const uniqueReviews = deduplicateReviews(data).slice(0, 6);
+      if (uniqueReviews.length > 0) {
+        if (secEl) secEl.style.display = '';
+        container.innerHTML = uniqueReviews.map(r => renderPublicReviewCard(r, isAr)).join('');
       } else {
-        const sec = document.getElementById('homepage-reviews');
-        if (sec) sec.style.display = 'none'; // Hide section if no approved reviews yet
+        if (secEl) secEl.style.display = 'none'; // Hide section if no approved reviews yet
       }
     } catch (err) {
       console.warn('[Zahra Reviews] Error:', err);
@@ -126,6 +160,8 @@
     const loading = document.getElementById('reviewsPageLoading');
     const empty = document.getElementById('reviewsPageEmpty');
     const countEl = document.getElementById('reviewsTotalCount');
+    const showcaseSec = document.getElementById('reviewsShowcaseSection');
+    const ratingBadge = document.getElementById('reviewsRatingBadge');
     if (!grid) return;
 
     if (loading) loading.style.display = 'flex';
@@ -141,6 +177,19 @@
     const isAr = lang === 'ar';
 
     try {
+      const enabled = await isPublicReviewsEnabled(sb);
+      if (!enabled) {
+        if (loading) loading.style.display = 'none';
+        if (empty) empty.style.display = 'none';
+        if (showcaseSec) showcaseSec.style.display = 'none';
+        if (ratingBadge) ratingBadge.style.display = 'none';
+        grid.innerHTML = '';
+        return;
+      }
+
+      if (showcaseSec) showcaseSec.style.display = '';
+      if (ratingBadge) ratingBadge.style.display = 'inline-flex';
+
       const { data, error } = await sb
         .from('reviews')
         .select('*')
@@ -156,52 +205,17 @@
         return;
       }
 
-      if (!data || data.length === 0) {
+      const uniqueReviews = deduplicateReviews(data);
+      if (uniqueReviews.length === 0) {
         if (empty) empty.style.display = 'block';
         if (countEl) countEl.textContent = '0';
+        grid.innerHTML = '';
         return;
       }
 
-      if (countEl) countEl.textContent = data.length.toString();
+      if (countEl) countEl.textContent = uniqueReviews.length.toString();
 
-      grid.innerHTML = data.map(r => {
-        const stars = renderStars(r.rating);
-        const date = formatDate(r.created_at, isAr);
-        const hasImage = r.image_url && r.show_image !== false;
-        const initial = (r.customer_name || 'Z').trim().charAt(0).toUpperCase();
-
-        return `
-          <article class="public-review-card">
-            <div class="public-review-header">
-              <div class="public-review-stars">${stars}</div>
-              <span class="public-review-date">${date}</span>
-            </div>
-
-            ${hasImage ? `
-              <a class="public-review-photo-link" href="${escapeHtml(r.image_url)}" target="_blank" rel="noopener noreferrer" aria-label="Open customer review photo">
-                <div class="public-review-photo-wrap">
-                  <img src="${escapeHtml(r.image_url)}" alt="Customer review photo" loading="lazy" onerror="this.parentElement.parentElement.style.display='none'" />
-                </div>
-              </a>
-            ` : ''}
-
-            <p class="public-review-comment">“${escapeHtml(r.comment)}”</p>
-
-            <div class="public-review-author">
-              <div class="public-review-avatar">${initial}</div>
-              <div>
-                <div class="public-review-name">${escapeHtml(r.customer_name)}${r.location ? ' — ' + escapeHtml(r.location) : ''}</div>
-                <div class="public-review-verified">
-                  <svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor">
-                    <path d="M9 16.17L4.83 12l-1.42 1.41L9 19 21 7l-1.41-1.41z"/>
-                  </svg>
-                  <span>${isAr ? 'مشتري موثق' : 'Verified Buyer'}</span>
-                </div>
-              </div>
-            </div>
-          </article>
-        `;
-      }).join('');
+      grid.innerHTML = uniqueReviews.map(r => renderPublicReviewCard(r, isAr)).join('');
     } catch (err) {
       if (loading) loading.style.display = 'none';
       if (empty) empty.style.display = 'block';

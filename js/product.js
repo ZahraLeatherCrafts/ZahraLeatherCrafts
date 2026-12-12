@@ -8,6 +8,9 @@
 
   let currentProduct = null;
   let currentQty = 1;
+  let selectedCustomEntries = [];
+  let customPreviewUrls = [];
+  let cachedRelatedProductIds = null;
 
   function initProductPage() {
     const urlParams = new URLSearchParams(window.location.search);
@@ -19,6 +22,7 @@
     setupGallery();
     setupQuantitySelector();
     setupLivePersonalizationPreview();
+    setupCustomPhotoUploader();
     setupAddToCartAndCheckoutButtons();
     renderRelatedProducts();
 
@@ -32,6 +36,7 @@
       const live = PRODUCTS.find(function (p) { return p.id === productId; });
       if (live) {
         currentProduct = live;
+        cachedRelatedProductIds = null;
         renderProductDetails();
         setupGallery();
         renderRelatedProducts();
@@ -50,7 +55,8 @@
 
     const name = isAr ? currentProduct.name_ar : currentProduct.name_en;
     const desc = isAr ? currentProduct.description_ar : currentProduct.description_en;
-    const material = isAr ? currentProduct.material_ar : currentProduct.material_en;
+    const material = (isAr ? currentProduct.material_ar : currentProduct.material_en) ||
+      (isAr ? 'جلد بقري مدبوغ طبيعي ١٠٠٪' : '100% Genuine Tanned Cowhide Leather');
     const dimensions = isAr ? currentProduct.dimensions_ar : currentProduct.dimensions_en;
     const customNote = isAr ? currentProduct.customizationNote_ar : currentProduct.customizationNote_en;
     const isOutOfStock = currentProduct.is_out_of_stock === true || currentProduct.isOutOfStock === true;
@@ -117,10 +123,17 @@
       const main = photos.includes(currentProduct.image)
         ? currentProduct.image
         : (entry && !Array.isArray(entry) && entry.main && photos.includes(entry.main) ? entry.main : photos[0]);
+      const explicitOrder = entry && !Array.isArray(entry) && typeof entry.order === 'number'
+        ? entry.order
+        : Number.MAX_SAFE_INTEGER;
       photos.forEach(photo => { colorForImage[photo] = color; });
-      return { color, colorIndex, main, photos, rank: rawImages.indexOf(main) };
+      return { color, colorIndex, explicitOrder, main, photos, rank: rawImages.indexOf(main) };
     });
-    orderedVariantGroups.sort((a, b) => (a.rank < 0 ? Number.MAX_SAFE_INTEGER : a.rank) - (b.rank < 0 ? Number.MAX_SAFE_INTEGER : b.rank) || a.colorIndex - b.colorIndex);
+    orderedVariantGroups.sort((a, b) =>
+      (a.explicitOrder - b.explicitOrder) ||
+      ((a.rank < 0 ? Number.MAX_SAFE_INTEGER : a.rank) - (b.rank < 0 ? Number.MAX_SAFE_INTEGER : b.rank)) ||
+      (a.colorIndex - b.colorIndex)
+    );
     const orderedVariantImages = orderedVariantGroups.flatMap(group => group.main
       ? [group.main].concat(group.photos.filter(photo => photo !== group.main))
       : group.photos);
@@ -242,19 +255,117 @@
     });
   }
 
+  function renderCustomPhotoPreviews() {
+    customPreviewUrls.forEach(function (url) { URL.revokeObjectURL(url); });
+    customPreviewUrls = [];
+    const previewBox = document.getElementById('productCustomPhotoPreview');
+    if (!previewBox) return;
+    previewBox.innerHTML = '';
+    if (!selectedCustomEntries.length) {
+      previewBox.hidden = true;
+      return;
+    }
+    selectedCustomEntries.forEach(function (entry, index) {
+      const url = URL.createObjectURL(entry.file);
+      customPreviewUrls.push(url);
+      const tile = document.createElement('div');
+      tile.className = 'custom-image-thumb';
+      const img = document.createElement('img');
+      img.src = url;
+      img.alt = entry.file.name || ('Custom photo ' + (index + 1));
+      const removeBtn = document.createElement('button');
+      removeBtn.type = 'button';
+      removeBtn.className = 'custom-image-remove-btn';
+      removeBtn.setAttribute('aria-label', 'Remove photo');
+      removeBtn.textContent = '×';
+      removeBtn.addEventListener('click', function () {
+        selectedCustomEntries.splice(index, 1);
+        renderCustomPhotoPreviews();
+      });
+      tile.appendChild(img);
+      tile.appendChild(removeBtn);
+      previewBox.appendChild(tile);
+    });
+    previewBox.hidden = false;
+  }
+
+  function showCustomPhotoError(msg) {
+    const errEl = document.getElementById('productCustomPhotoError');
+    if (!errEl) return;
+    errEl.textContent = msg || '';
+    errEl.hidden = !msg;
+  }
+
+  function setupCustomPhotoUploader() {
+    const input = document.getElementById('productCustomImageInput');
+    if (!input || input.dataset.listenerAttached) return;
+    input.dataset.listenerAttached = '1';
+    input.addEventListener('change', function () {
+      const files = Array.prototype.slice.call(input.files || []);
+      if (!files.length) return;
+      const isAr = window.ZahraApp && window.ZahraApp.currentLang === 'ar';
+      showCustomPhotoError('');
+      files.forEach(function (file) {
+        if (selectedCustomEntries.length >= 5) return;
+        const exists = selectedCustomEntries.some(function (item) {
+          return item.file.name === file.name && item.file.size === file.size;
+        });
+        if (!exists) selectedCustomEntries.push({ file: file, uploadedUrl: '' });
+      });
+      if (selectedCustomEntries.length >= 5 && files.length > 0) {
+        showCustomPhotoError(isAr ? 'الحد الأقصى 5 صور للطلب الواحد.' : 'Maximum 5 photos per item.');
+      }
+      input.value = '';
+      renderCustomPhotoPreviews();
+    });
+  }
+
   function setupAddToCartAndCheckoutButtons() {
     const addToCartBtn = document.getElementById('detailAddToCartBtn');
     const viewCartBtn = document.getElementById('detailViewCartBtn');
 
     if (addToCartBtn && !addToCartBtn.dataset.listenerAttached) {
       addToCartBtn.dataset.listenerAttached = '1';
-      addToCartBtn.addEventListener('click', function () {
+      addToCartBtn.addEventListener('click', async function () {
         if (!currentProduct || currentProduct.is_out_of_stock === true || currentProduct.isOutOfStock === true || !window.ZahraCart) return;
+        const lang = window.ZahraApp.currentLang;
+        const isAr = lang === 'ar';
         const selectedColor = document.querySelector('#productColorVariants .product-color-swatch.active');
         const variant = selectedColor ? 'Color: ' + selectedColor.dataset.color : '';
-        window.ZahraCart.addItem(currentProduct, currentQty, '', null, variant);
-        const lang = window.ZahraApp.currentLang;
-        const productName = lang === 'ar' ? currentProduct.name_ar : currentProduct.name_en;
+        const customNoteEl = document.getElementById('productCustomNoteInput');
+        const customNote = customNoteEl ? customNoteEl.value.trim() : '';
+        showCustomPhotoError('');
+
+        let customImages = [];
+        if (selectedCustomEntries.length > 0) {
+          const pending = selectedCustomEntries.filter(function (item) { return !item.uploadedUrl; });
+          if (pending.length > 0) {
+            if (!window.ZahraApp || typeof window.ZahraApp.uploadCustomOrderImages !== 'function') {
+              showCustomPhotoError(isAr ? 'تعذر رفع الصورة الآن. حاول مرة أخرى.' : 'Could not upload photo right now. Please try again.');
+              return;
+            }
+            const labelEl = addToCartBtn.querySelector('[data-i18n="addToCart"]');
+            const prevLabel = labelEl ? labelEl.textContent : '';
+            addToCartBtn.disabled = true;
+            if (labelEl) labelEl.textContent = isAr ? 'جارٍ رفع الصورة…' : 'Uploading photo…';
+            try {
+              const urls = await window.ZahraApp.uploadCustomOrderImages(pending.map(function (p) { return p.file; }), 'item');
+              pending.forEach(function (entry, i) {
+                if (urls[i]) entry.uploadedUrl = urls[i];
+              });
+            } catch (err) {
+              showCustomPhotoError((isAr ? 'تعذر رفع الصورة: ' : 'Could not upload photo: ') + (err.message || 'Please try again.'));
+              return;
+            } finally {
+              addToCartBtn.disabled = false;
+              if (labelEl) labelEl.textContent = prevLabel;
+            }
+          }
+          customImages = selectedCustomEntries.map(function (entry) { return entry.uploadedUrl; }).filter(Boolean);
+        }
+
+        window.ZahraCart.addItem(currentProduct, currentQty, customNote, null, variant, customImages);
+        const productName = isAr ? currentProduct.name_ar : currentProduct.name_en;
         if (window.ZahraApp && typeof window.ZahraApp.showAddedToCartToast === 'function') {
           window.ZahraApp.showAddedToCartToast(productName);
         }
@@ -271,14 +382,63 @@
     }
   }
 
+  function shuffleArray(list) {
+    const arr = list.slice();
+    for (let i = arr.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      const tmp = arr[i];
+      arr[i] = arr[j];
+      arr[j] = tmp;
+    }
+    return arr;
+  }
+
+  function getProductCategories(p) {
+    const extra = Array.isArray(p.additionalCategories)
+      ? p.additionalCategories
+      : (Array.isArray(p.additional_categories) ? p.additional_categories : []);
+    return [p.category].concat(extra).filter(Boolean);
+  }
+
+  function pickRelatedProducts() {
+    const visibleCandidates = PRODUCTS.filter(function (p) {
+      return p.id !== currentProduct.id && p.is_visible !== false && p.isVisible !== false;
+    });
+    const currentCats = getProductCategories(currentProduct);
+    const primaryMatches = visibleCandidates.filter(function (p) {
+      return currentProduct.category && p.category === currentProduct.category;
+    });
+    const secondaryMatches = visibleCandidates.filter(function (p) {
+      if (currentProduct.category && p.category === currentProduct.category) return false;
+      const cats = getProductCategories(p);
+      return cats.some(function (c) { return currentCats.includes(c); });
+    });
+
+    const RELATED_COUNT = 4;
+    const chosen = shuffleArray(primaryMatches).concat(shuffleArray(secondaryMatches)).slice(0, RELATED_COUNT);
+    if (chosen.length < RELATED_COUNT) {
+      const chosenIds = new Set(chosen.map(function (p) { return p.id; }));
+      const fallback = shuffleArray(visibleCandidates.filter(function (p) { return !chosenIds.has(p.id); }));
+      chosen.push.apply(chosen, fallback.slice(0, RELATED_COUNT - chosen.length));
+    }
+    return chosen;
+  }
+
   function renderRelatedProducts() {
     const grid = document.getElementById('relatedProductsGrid');
     if (!grid || !currentProduct) return;
 
     const lang = window.ZahraApp.currentLang;
-    const related = PRODUCTS
-      .filter(function (p) { return p.id !== currentProduct.id; })
-      .slice(0, 3);
+    let related = null;
+    if (Array.isArray(cachedRelatedProductIds) && cachedRelatedProductIds.length) {
+      related = cachedRelatedProductIds
+        .map(function (id) { return PRODUCTS.find(function (p) { return p.id === id; }); })
+        .filter(Boolean);
+    }
+    if (!related || !related.length) {
+      related = pickRelatedProducts();
+      cachedRelatedProductIds = related.map(function (p) { return p.id; });
+    }
 
     grid.innerHTML = related.map(function (p) {
       return window.ZahraApp.createProductCardHTML(p, lang);

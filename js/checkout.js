@@ -6,6 +6,7 @@
 
   var STORAGE_KEY = 'zahra_last_order_confirmation';
   var confirmedOrderData = null;
+  var activePhotoUploads = 0;
 
   function escapeHtml(str) {
     return String(str || '')
@@ -68,18 +69,78 @@
     }
   }
 
-  function renderItemsList(container, items, isAr) {
+  function renderEditablePhotoGrid(gridEl, itemIdx, images, isAr) {
+    if (!gridEl) return;
+    if (!images || !images.length) {
+      gridEl.innerHTML = '';
+      gridEl.hidden = true;
+      return;
+    }
+    gridEl.hidden = false;
+    gridEl.innerHTML = images.map(function (url, imgIdx) {
+      return '<div class="custom-image-thumb">' +
+        '<img src="' + escapeHtml(url) + '" alt="Custom photo ' + (imgIdx + 1) + '" />' +
+        '<button type="button" class="custom-image-remove-btn" data-remove-img-idx="' + imgIdx + '" aria-label="' + escapeHtml(isAr ? 'حذف الصورة' : 'Remove photo') + '">×</button>' +
+      '</div>';
+    }).join('');
+    gridEl.querySelectorAll('.custom-image-remove-btn').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        var removeIdx = parseInt(btn.getAttribute('data-remove-img-idx'), 10);
+        var current = (window.ZahraCart && window.ZahraCart.getItems()[itemIdx]) || null;
+        var next = (current && Array.isArray(current.customImages) ? current.customImages.slice() : images.slice());
+        if (!isNaN(removeIdx)) next.splice(removeIdx, 1);
+        if (window.ZahraCart && typeof window.ZahraCart.updateCustomImages === 'function') {
+          window.ZahraCart.updateCustomImages(itemIdx, next);
+        }
+        renderEditablePhotoGrid(gridEl, itemIdx, next, isAr);
+      });
+    });
+  }
+
+  function renderItemsList(container, items, isAr, options) {
     if (!container) return;
+    var editable = Boolean(options && options.editable);
     var cur = isAr ? SITE_CONFIG.currency_ar : SITE_CONFIG.currency_en;
-    container.innerHTML = items.map(function (item) {
+    var customLabel = isAr ? 'طلب تخصيص إضافي (اختياري):' : 'Any Additional Custom Request (Optional):';
+    var addPhotoLabel = isAr ? 'إضافة / تغيير صورة' : 'Add / Change Photo';
+    container.innerHTML = items.map(function (item, idx) {
       var name = isAr ? (item.name_ar || item.name_en) : (item.name_en || item.name_ar);
       var lineTotal = (Number(item.price || item.unit_price) || 0) * (Number(item.qty) || 1);
+      var customNote = String(item.customNote || item.custom_note || '').trim();
+      var customImages = Array.isArray(item.customImages)
+        ? item.customImages.filter(Boolean)
+        : (Array.isArray(item.custom_images) ? item.custom_images.filter(Boolean) : []);
+      var variant = String(item.variant || '').trim();
+      var customBlock = '';
+      if (customNote || customImages.length > 0) {
+        if (editable) {
+          customBlock = '<div class="checkout-item-custom-edit">' +
+            '<label class="checkout-item-custom-label" for="checkoutCustomNote_' + idx + '">' + escapeHtml(customLabel) + '</label>' +
+            '<textarea id="checkoutCustomNote_' + idx + '" class="form-textarea checkout-item-custom-textarea" data-checkout-custom-idx="' + idx + '" rows="2" maxlength="400">' + escapeHtml(customNote) + '</textarea>' +
+            '<div class="checkout-item-custom-photos-wrap" data-checkout-photos-idx="' + idx + '">' +
+              '<div class="checkout-item-custom-photos-grid"' + (customImages.length ? '' : ' hidden') + '></div>' +
+              '<label class="checkout-item-custom-photo-btn">' +
+                '<input type="file" accept="image/*" multiple hidden data-checkout-photo-input-idx="' + idx + '" />' +
+                '<span>📷 ' + escapeHtml(addPhotoLabel) + '</span>' +
+              '</label>' +
+              '<small class="checkout-item-photo-status" style="display:block; margin-top:4px; color:var(--text-muted);" hidden></small>' +
+            '</div>' +
+          '</div>';
+        } else {
+          var thumbsReadonly = customImages.length
+            ? '<div class="checkout-item-custom-thumbs">' + customImages.map(function (url) {
+                return '<a href="' + escapeHtml(url) + '" target="_blank" rel="noopener noreferrer"><img src="' + escapeHtml(url) + '" class="checkout-item-custom-thumb" alt="Custom photo" /></a>';
+              }).join('') + '</div>'
+            : '';
+          customBlock = (customNote ? '<p class="checkout-item-note checkout-item-custom"><strong>' + escapeHtml(isAr ? 'طلب تخصيص إضافي:' : 'Additional Custom Request:') + '</strong> ' + escapeHtml(customNote) + '</p>' : '') + thumbsReadonly;
+        }
+      }
       return '<div class="checkout-summary-item">' +
         '<img src="' + escapeHtml(item.image || 'assets/images/placeholder-product-bag-01.jpg') + '" class="checkout-summary-thumb" alt="' + escapeHtml(name) + '" />' +
         '<div class="checkout-summary-info">' +
           '<p class="checkout-item-name">' + escapeHtml(name) + '</p>' +
-          (item.variant ? '<p class="checkout-item-note">' + escapeHtml(item.variant) + '</p>' : '') +
-          (item.customNote || item.custom_note ? '<p class="checkout-item-note">✨ ' + escapeHtml(item.customNote || item.custom_note) + '</p>' : '') +
+          (variant ? '<p class="checkout-item-note">' + escapeHtml(variant) + '</p>' : '') +
+          customBlock +
         '</div>' +
         '<div class="checkout-item-qty-price">' +
           '<span class="checkout-item-qty">× ' + (Number(item.qty) || 1) + '</span>' +
@@ -87,6 +148,69 @@
         '</div>' +
       '</div>';
     }).join('');
+
+    if (editable && window.ZahraCart) {
+      if (typeof window.ZahraCart.updateCustomNote === 'function') {
+        container.querySelectorAll('.checkout-item-custom-textarea').forEach(function (textarea) {
+          textarea.addEventListener('input', function () {
+            var idx = parseInt(textarea.getAttribute('data-checkout-custom-idx'), 10);
+            window.ZahraCart.updateCustomNote(idx, textarea.value);
+          });
+        });
+      }
+      container.querySelectorAll('.checkout-item-custom-photos-wrap').forEach(function (wrap) {
+        var idx = parseInt(wrap.getAttribute('data-checkout-photos-idx'), 10);
+        var gridEl = wrap.querySelector('.checkout-item-custom-photos-grid');
+        var fileInput = wrap.querySelector('input[type="file"]');
+        var statusEl = wrap.querySelector('.checkout-item-photo-status');
+        var itemObj = items[idx];
+        var imgs = itemObj && Array.isArray(itemObj.customImages) ? itemObj.customImages.filter(Boolean) : [];
+        renderEditablePhotoGrid(gridEl, idx, imgs, isAr);
+
+        if (fileInput) {
+          fileInput.addEventListener('change', async function () {
+            var files = Array.prototype.slice.call(fileInput.files || []);
+            fileInput.value = '';
+            if (!files.length) return;
+            if (!window.ZahraApp || typeof window.ZahraApp.uploadCustomOrderImages !== 'function') return;
+            var latestItem = window.ZahraCart.getItems()[idx] || {};
+            var currentImgs = Array.isArray(latestItem.customImages) ? latestItem.customImages.slice() : [];
+            var slotsLeft = Math.max(0, 5 - currentImgs.length);
+            if (slotsLeft === 0) {
+              if (statusEl) {
+                statusEl.style.color = '#b43425';
+                statusEl.textContent = isAr ? 'الحد الأقصى 5 صور لكل منتج.' : 'Maximum 5 photos per item.';
+                statusEl.hidden = false;
+              }
+              return;
+            }
+            activePhotoUploads++;
+            if (statusEl) {
+              statusEl.style.color = '';
+              statusEl.textContent = isAr ? 'جارٍ رفع الصورة…' : 'Uploading photo…';
+              statusEl.hidden = false;
+            }
+            try {
+              var newUrls = await window.ZahraApp.uploadCustomOrderImages(files.slice(0, slotsLeft), 'item');
+              var merged = currentImgs.concat(newUrls).slice(0, 5);
+              if (typeof window.ZahraCart.updateCustomImages === 'function') {
+                window.ZahraCart.updateCustomImages(idx, merged);
+              }
+              renderEditablePhotoGrid(gridEl, idx, merged, isAr);
+              if (statusEl) statusEl.hidden = true;
+            } catch (err) {
+              if (statusEl) {
+                statusEl.style.color = '#b43425';
+                statusEl.textContent = (isAr ? 'تعذر رفع الصورة: ' : 'Upload failed: ') + (err.message || 'Retry');
+                statusEl.hidden = false;
+              }
+            } finally {
+              activePhotoUploads = Math.max(0, activePhotoUploads - 1);
+            }
+          });
+        }
+      });
+    }
   }
 
   function renderCheckoutSummary() {
@@ -94,7 +218,7 @@
     var isAr = getLang() === 'ar';
     var items = window.ZahraCart.getItems();
     var itemsEl = document.getElementById('checkoutPageItems');
-    renderItemsList(itemsEl, items, isAr);
+    renderItemsList(itemsEl, items, isAr, { editable: true });
 
     var subtotal = window.ZahraCart.getSubtotal();
     var coupon = window.ZahraCart.getAppliedCoupon();
@@ -368,6 +492,23 @@
       return;
     }
 
+    if (activePhotoUploads > 0) {
+      var fbEl = document.getElementById('checkoutPageFeedback');
+      if (fbEl) {
+        fbEl.style.color = '#b43425';
+        fbEl.textContent = isAr ? 'يرجى الانتظار حتى يكتمل رفع الصورة…' : 'Please wait for your photo(s) to finish uploading…';
+        fbEl.hidden = false;
+      }
+      return;
+    }
+
+    if (window.ZahraCart && typeof window.ZahraCart.updateCustomNote === 'function') {
+      document.querySelectorAll('#checkoutPageItems .checkout-item-custom-textarea').forEach(function (textarea) {
+        var idx = parseInt(textarea.getAttribute('data-checkout-custom-idx'), 10);
+        window.ZahraCart.updateCustomNote(idx, textarea.value);
+      });
+    }
+
     var cartItems = window.ZahraCart ? window.ZahraCart.getItems() : [];
     if (!cartItems.length) {
       updateViewVisibility();
@@ -408,6 +549,7 @@
             id: item.id,
             qty: item.qty,
             custom_note: item.customNote || '',
+            custom_images: Array.isArray(item.customImages) ? item.customImages : [],
             variant: item.variant || ''
           };
         })

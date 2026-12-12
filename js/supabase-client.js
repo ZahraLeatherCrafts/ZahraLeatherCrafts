@@ -12,6 +12,9 @@
     window.zahraSupabaseClient = client;
   }
 
+  const DEFAULT_MATERIAL_EN = '100% Genuine Tanned Cowhide Leather';
+  const DEFAULT_MATERIAL_AR = 'جلد بقري مدبوغ طبيعي ١٠٠٪';
+
   function normalizeProduct(p) {
     const hasDiscount = p.old_price && Number(p.old_price) > Number(p.price);
     const oldPriceVal = hasDiscount ? Number(p.old_price) : null;
@@ -19,6 +22,8 @@
 
     return {
       ...p,
+      material_en: (p.material_en && String(p.material_en).trim()) ? p.material_en : DEFAULT_MATERIAL_EN,
+      material_ar: (p.material_ar && String(p.material_ar).trim()) ? p.material_ar : DEFAULT_MATERIAL_AR,
       isCustomizable: p.is_customizable !== undefined ? p.is_customizable : true,
       isFeatured: p.is_featured !== undefined ? p.is_featured : false,
       isOutOfStock: p.is_out_of_stock === true || p.isOutOfStock === true,
@@ -34,6 +39,32 @@
       showDiscountBadge: showDiscountBadge,
       show_discount_badge: showDiscountBadge,
     };
+  }
+
+  window.HIDDEN_CATEGORY_IDS = window.HIDDEN_CATEGORY_IDS || new Set();
+  let allSyncedProducts = null;
+
+  function applyHiddenCategoriesToProducts() {
+    const source = Array.isArray(allSyncedProducts)
+      ? allSyncedProducts
+      : (typeof PRODUCTS !== 'undefined' && Array.isArray(PRODUCTS) ? PRODUCTS : []);
+    if (!source.length) return;
+
+    const hiddenSet = window.HIDDEN_CATEGORY_IDS instanceof Set ? window.HIDDEN_CATEGORY_IDS : new Set();
+    const filtered = source
+      .filter(p => !hiddenSet.has(p.category))
+      .map(p => ({
+        ...p,
+        additionalCategories: Array.isArray(p.additionalCategories)
+          ? p.additionalCategories.filter(catId => !hiddenSet.has(catId))
+          : []
+      }));
+
+    if (typeof PRODUCTS !== 'undefined') {
+      PRODUCTS = filtered;
+    }
+    window.PRODUCTS = filtered;
+    window.dispatchEvent(new CustomEvent('zahra:productsloaded', { detail: filtered }));
   }
 
   async function syncProductsFromSupabase() {
@@ -57,13 +88,8 @@
       }
 
       if (data && data.length > 0) {
-        const liveProducts = data.map(normalizeProduct);
-
-        // Update global PRODUCTS
-        window.PRODUCTS = PRODUCTS = liveProducts;
-
-        // Dispatch custom event for all pages to re-render
-        window.dispatchEvent(new CustomEvent('zahra:productsloaded', { detail: liveProducts }));
+        allSyncedProducts = data.map(normalizeProduct);
+        applyHiddenCategoriesToProducts();
       }
     } catch (err) {
       console.warn('[Zahra] Live sync error:', err);
@@ -121,10 +147,61 @@
     }
   }
 
+  async function syncCategoriesFromSupabase() {
+    if (!client) {
+      if (window.supabase && typeof window.supabase.createClient === 'function') {
+        client = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+        window.zahraSupabaseClient = client;
+      } else {
+        return;
+      }
+    }
+
+    try {
+      const { data, error } = await client
+        .from('categories')
+        .select('*')
+        .order('sort_order', { ascending: true })
+        .order('created_at', { ascending: true });
+
+      if (error || !data || data.length === 0) return;
+
+      window.HIDDEN_CATEGORY_IDS = new Set(data.filter(c => c.is_visible === false).map(c => c.id));
+
+      const mapped = data
+        .filter(c => c.is_visible !== false)
+        .map(c => ({
+          id: c.id,
+          slug: c.slug || c.id,
+          name_en: c.name_en || c.id,
+          name_ar: c.name_ar || c.name_en || c.id,
+          description_en: c.description_en || '',
+          description_ar: c.description_ar || '',
+          image: c.image || 'assets/images/placeholder-category-bags.jpg',
+          sort_order: typeof c.sort_order === 'number' ? c.sort_order : 100
+        }));
+
+      if (typeof CATEGORIES !== 'undefined' && Array.isArray(CATEGORIES)) {
+        CATEGORIES.splice(0, CATEGORIES.length, ...mapped);
+      }
+      window.CATEGORIES = mapped;
+
+      applyHiddenCategoriesToProducts();
+      document.dispatchEvent(new CustomEvent('zahra:categories-updated', { detail: { categories: mapped } }));
+      if (window.ZahraApp && window.ZahraApp.applyLanguage && window.ZahraApp.currentLang) {
+        window.ZahraApp.applyLanguage(window.ZahraApp.currentLang);
+      }
+    } catch (err) {
+      console.warn('[Zahra Categories] Could not sync categories:', err);
+    }
+  }
+
   window.syncProductsFromSupabase = syncProductsFromSupabase;
   window.syncWebsiteContentFromSupabase = syncWebsiteContentFromSupabase;
+  window.syncCategoriesFromSupabase = syncCategoriesFromSupabase;
 
   function initSupabaseSync() {
+    syncCategoriesFromSupabase();
     syncProductsFromSupabase();
     syncWebsiteContentFromSupabase();
   }
