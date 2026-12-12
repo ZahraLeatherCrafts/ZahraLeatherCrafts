@@ -391,8 +391,8 @@
     width: fit-content;
     max-width: 100%;
     height: auto;
-    max-height: min(560px, calc(100vh - 240px));
-    max-height: min(560px, calc(100dvh - 240px));
+    max-height: min(560px, calc(100vh - 245px));
+    max-height: min(560px, calc(100dvh - 245px));
     margin-inline: 0;
   }
 
@@ -401,8 +401,8 @@
     width: auto;
     height: auto;
     max-width: 100%;
-    max-height: min(560px, calc(100vh - 240px));
-    max-height: min(560px, calc(100dvh - 240px));
+    max-height: min(560px, calc(100vh - 245px));
+    max-height: min(560px, calc(100dvh - 245px));
     object-fit: contain;
   }
 }
@@ -718,8 +718,9 @@
   }
 
   .quantity-control {
-    justify-content: center;
-    width: 100%;
+    justify-content: space-between;
+    width: auto;
+    height: 38px;
   }
 
   .insta-grid {
