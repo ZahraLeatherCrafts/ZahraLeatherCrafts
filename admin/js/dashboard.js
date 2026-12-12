@@ -15,13 +15,78 @@ let photoColorAssignments = {};
 let colorVariantMains = {};
 let isCustomIdEnabled = false;
 
+const MATERIAL_PRESETS = {
+  tanned_cowhide: {
+    en: '100% Genuine Tanned Cowhide Leather',
+    ar: 'جلد بقري مدبوغ طبيعي ١٠٠٪'
+  },
+  veg_dyed_cowhide: {
+    en: '100% Genuine Vegetable-Tanned & Dyed Cowhide Leather',
+    ar: 'جلد بقري نباتي مصبوغ طبيعي ١٠٠٪'
+  },
+  goatskin: {
+    en: '100% Genuine Goatskin Leather',
+    ar: 'جلد ماعز طبيعي ١٠٠٪'
+  },
+  veg_dyed_calfskin: {
+    en: '100% Genuine Vegetable-Tanned & Dyed Calfskin Leather',
+    ar: 'جلد لباني نباتي مصبوغ طبيعي ١٠٠٪'
+  },
+  croco_cowhide: {
+    en: '100% Genuine Crocodile-Embossed Cowhide Leather',
+    ar: 'جلد بقري طبع تمساح طبيعي ١٠٠٪'
+  }
+};
+
+function applyMaterialPreset(presetKey) {
+  const preset = MATERIAL_PRESETS[presetKey];
+  const select = document.getElementById('formMaterialPreset');
+  const enInput = document.getElementById('formMaterialEn');
+  const arInput = document.getElementById('formMaterialAr');
+  if (!preset) return;
+  if (select) select.value = presetKey;
+  if (enInput) enInput.value = preset.en;
+  if (arInput) arInput.value = preset.ar;
+}
+
+function onMaterialPresetChange(presetKey) {
+  if (MATERIAL_PRESETS[presetKey]) {
+    applyMaterialPreset(presetKey);
+  }
+}
+
+function syncMaterialPresetFromInputs() {
+  const select = document.getElementById('formMaterialPreset');
+  const enVal = (document.getElementById('formMaterialEn')?.value || '').trim();
+  const arVal = (document.getElementById('formMaterialAr')?.value || '').trim();
+  if (!select) return;
+  const matchedKey = Object.keys(MATERIAL_PRESETS).find(key => {
+    const p = MATERIAL_PRESETS[key];
+    return p.en === enVal && p.ar === arVal;
+  });
+  select.value = matchedKey || 'custom';
+}
+let allCategories = [];
+let categoriesLoaded = false;
+
+const DEFAULT_ADMIN_CATEGORIES = [
+  { id: 'bags', slug: 'bags', name_en: 'Crossbody & Bags', name_ar: 'حقائب وكروس', description_en: 'Artisanal shoulder bags, backpacks and totes tailored from full-grain leather.', description_ar: 'حقائب كتف وظهر وتوت يدوية الصنع من أجود أنواع الجلود الطبيعية.', image: 'assets/images/placeholder-category-bags.jpg', sort_order: 10, is_visible: true },
+  { id: 'wallets', slug: 'wallets', name_en: 'Wallets & Cardholders', name_ar: 'محافظ وحوامل بطاقات', description_en: 'Sleek bifold wallets and slim minimalist cardholders with stamped initials.', description_ar: 'محافظ ثنائية الطي وحوامل بطاقات رفيعة مع حفر الحروف والأسماء.', image: 'assets/images/placeholder-category-wallets.jpg', sort_order: 20, is_visible: true },
+  { id: 'passports', slug: 'passports', name_en: 'Passport Holders', name_ar: 'أغلفة جوازات السفر', description_en: 'Heritage travel covers with custom Arabic calligraphy and gold foil stamping.', description_ar: 'أغلفة سفر تراثية راقية بتطريز وحفر الخط العربي والرقائق الذهبية.', image: 'assets/images/placeholder-category-passports.jpg', sort_order: 30, is_visible: true },
+  { id: 'belts', slug: 'belts', name_en: 'Handcrafted Belts', name_ar: 'أحزمة جلد طبيعي', description_en: 'Full-grain thick leather belts with solid brushed antique brass buckles.', description_ar: 'أحزمة متينة من الجلد السميك الفاخر بإبزيم نحاسي كلاسيكي عتيق.', image: 'assets/images/placeholder-category-belts.jpg', sort_order: 40, is_visible: true },
+  { id: 'mens', slug: 'mens', name_en: "Men's Collection", name_ar: 'تشكيلة رجالي', description_en: "Classic men's leather wallets, belts, cardholders, and everyday essentials.", description_ar: 'محافظ وأحزمة وإكسسوارات رجالية فاخرة من الجلد الطبيعي الخالص.', image: 'assets/images/placeholder-category-wallets.jpg', sort_order: 50, is_visible: true },
+  { id: 'quran', slug: 'quran', name_en: 'Quran Covers', name_ar: 'أغلفة المصحف الشريف', description_en: 'Hand-embossed genuine leather covers featuring intricate Islamic Arabesque motifs.', description_ar: 'أغلفة جلدية فاخرة محفورة يدويًا بنقوش إسلامية وزخارف أرابيسك أصيلة.', image: 'assets/images/placeholder-category-quran.jpg', sort_order: 60, is_visible: true },
+  { id: 'custom', slug: 'custom', name_en: 'Custom Orders', name_ar: 'طلبات خاصة وتطريز', description_en: 'Bespoke handmade gifts, customized monograms, initials, and tailored dimensions.', description_ar: 'هدايا يدوية مخصصة، حفر الأسماء والأحرف، ومقاسات خاصة حسب الطلب.', image: 'assets/images/placeholder-category-custom.jpg', sort_order: 70, is_visible: true }
+];
+
 // ─── INITIALIZATION ─────────────────────────────────────────────────
 document.addEventListener('DOMContentLoaded', async () => {
   // 1. Authenticate user
   const session = await guardDashboard();
   if (!session) return;
 
-  // 2. Fetch and render products
+  // 2. Fetch categories & products
+  await loadCategories();
   await loadProducts();
 
   // 3. Bind search & UI events
@@ -504,6 +569,9 @@ function openAddModal() {
   // Reset extra category pills
   setExtraCategoriesPills([]);
 
+  // Default leather material
+  applyMaterialPreset('tanned_cowhide');
+
   // Auto-generate ID
   generateNewProductId();
   renderPhotosGrid();
@@ -538,7 +606,26 @@ function openEditModal(productId) {
     });
   }
   const savedVariants = product.color_variants || product.colorVariants || {};
-  colorVariantEntries = Object.keys(savedVariants).filter(Boolean).map(color => {
+  const rawImageOrder = [product.image].concat(Array.isArray(product.gallery) ? product.gallery : []).filter(Boolean);
+  const sortedVariantKeys = Object.keys(savedVariants).filter(Boolean).map((color, idx) => {
+    const value = savedVariants[color];
+    const photos = Array.isArray(value) ? value : (value && Array.isArray(value.photos) ? value.photos : []);
+    const explicitOrder = value && !Array.isArray(value) && typeof value.order === 'number'
+      ? value.order
+      : Number.MAX_SAFE_INTEGER;
+    const mainPhoto = value && !Array.isArray(value) && value.main ? value.main : photos[0];
+    const photoRank = mainPhoto && rawImageOrder.includes(mainPhoto)
+      ? rawImageOrder.indexOf(mainPhoto)
+      : photos.reduce((best, url) => {
+          const pos = rawImageOrder.indexOf(url);
+          return pos >= 0 && pos < best ? pos : best;
+        }, Number.MAX_SAFE_INTEGER);
+    return { color, idx, explicitOrder, photoRank };
+  }).sort((a, b) => (a.explicitOrder - b.explicitOrder) || (a.photoRank - b.photoRank) || (a.idx - b.idx));
+
+  const hasExplicitColorOrder = sortedVariantKeys.some(item => item.explicitOrder !== Number.MAX_SAFE_INTEGER);
+
+  colorVariantEntries = sortedVariantKeys.map(({ color }) => {
     const value = savedVariants[color];
     return { name: color, hex: value && !Array.isArray(value) ? (value.hex || '#6b3f27') : '#6b3f27', photos: Array.isArray(value) ? value : (value.photos || []), main: value && !Array.isArray(value) ? value.main : '' };
   });
@@ -546,7 +633,7 @@ function openEditModal(productId) {
   photoColorAssignments = {};
   colorVariantMains = {};
   colorVariantEntries.forEach(entry => { entry.photos.forEach(url => { photoColorAssignments[url] = entry.name; }); colorVariantMains[entry.name] = entry.main || entry.photos[0] || ''; });
-  if (product.image && photoColorAssignments[product.image]) {
+  if (!hasExplicitColorOrder && product.image && photoColorAssignments[product.image]) {
     const coverColor = photoColorAssignments[product.image];
     colorVariantMains[coverColor] = product.image;
     const coverColorIndex = colorVariantEntries.findIndex(entry => entry.name === coverColor);
@@ -607,8 +694,15 @@ function openEditModal(productId) {
   document.getElementById('formDescAr').value = product.description_ar || '';
   document.getElementById('formDimsEn').value = product.dimensions_en || '';
   document.getElementById('formDimsAr').value = product.dimensions_ar || '';
-  document.getElementById('formMaterialEn').value = product.material_en || '';
-  document.getElementById('formMaterialAr').value = product.material_ar || '';
+  const matEn = (product.material_en || '').trim();
+  const matAr = (product.material_ar || '').trim();
+  if (!matEn && !matAr) {
+    applyMaterialPreset('tanned_cowhide');
+  } else {
+    document.getElementById('formMaterialEn').value = matEn || MATERIAL_PRESETS.tanned_cowhide.en;
+    document.getElementById('formMaterialAr').value = matAr || MATERIAL_PRESETS.tanned_cowhide.ar;
+    syncMaterialPresetFromInputs();
+  }
 
   renderPhotosGrid();
 
@@ -791,10 +885,10 @@ function setColorMain(index) {
 
 function buildColorVariants() {
   const variants = {};
-  colorVariantEntries.forEach(entry => {
+  colorVariantEntries.forEach((entry, idx) => {
     const color = entry.name;
     const photos = currentPhotos.filter(url => photoColorAssignments[url] === color);
-    if (photos.length) variants[color] = { hex: entry.hex, photos, main: colorVariantMains[color] && photos.includes(colorVariantMains[color]) ? colorVariantMains[color] : photos[0] };
+    if (photos.length) variants[color] = { hex: entry.hex, photos, main: colorVariantMains[color] && photos.includes(colorVariantMains[color]) ? colorVariantMains[color] : photos[0], order: idx };
   });
   return variants;
 }
@@ -1121,8 +1215,8 @@ async function handleFormSubmit(e) {
     const description_ar = document.getElementById('formDescAr').value.trim();
     const dimensions_en = document.getElementById('formDimsEn').value.trim();
     const dimensions_ar = document.getElementById('formDimsAr').value.trim();
-    const material_en = document.getElementById('formMaterialEn').value.trim();
-    const material_ar = document.getElementById('formMaterialAr').value.trim();
+    const material_en = document.getElementById('formMaterialEn').value.trim() || MATERIAL_PRESETS.tanned_cowhide.en;
+    const material_ar = document.getElementById('formMaterialAr').value.trim() || MATERIAL_PRESETS.tanned_cowhide.ar;
 
     if (!id) {
       showToast('Product ID is required.', 'error');
@@ -1298,11 +1392,21 @@ function switchDashboardSection(sectionId) {
       fab.setAttribute('onclick', 'openAddModal()');
       const label = fab.querySelector('.fab-label');
       if (label) label.textContent = 'New Product';
+    } else if (sectionId === 'section-reviews') {
+      fab.style.display = 'flex';
+      fab.setAttribute('onclick', 'openAddReviewModal()');
+      const label = fab.querySelector('.fab-label');
+      if (label) label.textContent = 'New Review';
     } else if (sectionId === 'section-discounts') {
       fab.style.display = 'flex';
       fab.setAttribute('onclick', 'openAddDiscountModal()');
       const label = fab.querySelector('.fab-label');
       if (label) label.textContent = 'New Code';
+    } else if (sectionId === 'section-categories') {
+      fab.style.display = 'flex';
+      fab.setAttribute('onclick', 'openAddCategoryModal()');
+      const label = fab.querySelector('.fab-label');
+      if (label) label.textContent = 'New Category';
     } else {
       fab.style.display = 'none';
     }
@@ -1317,6 +1421,9 @@ function switchDashboardSection(sectionId) {
     loadOrders();
   } else if (sectionId === 'section-content' && allWebsiteContent.length === 0) {
     loadWebsiteContent();
+  } else if (sectionId === 'section-categories') {
+    if (!categoriesLoaded) loadCategories();
+    else renderCategoriesAdminList();
   }
 }
 
@@ -1397,11 +1504,21 @@ function renderOrders() {
             ${customDetails.notes ? `<div><span>Additional details</span><strong>${escapeHtml(customDetails.notes)}</strong></div>` : ''}
           </div>
         </div>`
-      : items.map(item => `<div class="order-admin-item">
+      : items.map(item => {
+          const itemCustomNote = String(item.custom_note || item.customNote || '').trim();
+          const itemCustomImages = Array.isArray(item.custom_images)
+            ? item.custom_images.filter(Boolean)
+            : (Array.isArray(item.customImages) ? item.customImages.filter(Boolean) : []);
+          const customPhotosHtml = itemCustomImages.length
+            ? `<div class="order-admin-item-custom-photos">${itemCustomImages.map((imgUrl, idx) => `<button type="button" class="order-admin-item-custom-thumb" onclick="openImagePreview('${escapeJs(resolveImageUrl(imgUrl))}')" title="View attached photo ${idx + 1}"><img src="${escapeHtml(resolveImageUrl(imgUrl))}" alt="Attached custom photo ${idx + 1}" loading="lazy" /></button>`).join('')}</div>`
+            : '';
+          const hasCustomBlock = Boolean(itemCustomNote || itemCustomImages.length);
+          return `<div class="order-admin-item">
           <img class="order-admin-item-image" src="${escapeHtml(resolveImageUrl(item.image || 'assets/images/placeholder-product-bag-01.jpg'))}" alt="${escapeHtml(item.name_en || item.name_ar || 'Product')}" loading="lazy" />
-          <div class="order-admin-item-info"><strong>${escapeHtml(item.name_en || item.name_ar || item.id || 'Product')}</strong>${item.variant ? `<span>${escapeHtml(item.variant)}</span>` : ''}${item.custom_note ? `<span>Customization: ${escapeHtml(item.custom_note)}</span>` : ''}<span>${Number(item.qty) || 0} × ${formatOrderMoney(item.unit_price)} EGP</span></div>
+          <div class="order-admin-item-info"><strong>${escapeHtml(item.name_en || item.name_ar || item.id || 'Product')}</strong>${item.variant ? `<span>${escapeHtml(item.variant)}</span>` : ''}${hasCustomBlock ? `<span class="order-admin-item-custom">${itemCustomNote ? `✨ <b>Custom Request:</b> ${escapeHtml(itemCustomNote)}` : '📷 <b>Attached Photo(s):</b>'}${customPhotosHtml}</span>` : ''}<span>${Number(item.qty) || 0} × ${formatOrderMoney(item.unit_price)} EGP</span></div>
           <strong class="order-admin-item-total">${formatOrderMoney(Number(item.qty) * Number(item.unit_price))} EGP</strong>
-        </div>`).join('');
+        </div>`;
+        }).join('');
     const hasCustomerDiscount = !isCustom && Number(order.discount_amount) > 0;
     const customerDiscountRow = hasCustomerDiscount
       ? `<div class="order-pricing-row"><span>Customer discount${order.discount_code ? ` · ${escapeHtml(order.discount_code)}` : ''}${Number(order.discount_percent) > 0 ? ` · ${formatOrderMoney(order.discount_percent)}%` : ''}</span><strong>−${formatOrderMoney(order.discount_amount)} EGP</strong></div>`
@@ -2031,7 +2148,17 @@ function openOrderModal(id) {
   document.getElementById('orderModalTitle').textContent = order.order_number;
   document.getElementById('orderModalCreated').textContent = new Date(order.created_at).toLocaleString();
   const items = Array.isArray(order.items) ? order.items : [];
-  const itemRows = items.map(item => `<div class="order-detail-item"><div><strong>${escapeHtml(item.name_en || item.name_ar || item.id || 'Product')}</strong>${item.variant ? `<small>Option: ${escapeHtml(item.variant)}</small>` : ''}${item.custom_note ? `<small>Note: ${escapeHtml(item.custom_note)}</small>` : ''}</div><span>${Number(item.qty) || 0} × ${formatOrderMoney(item.unit_price)} EGP</span></div>`).join('');
+  const itemRows = items.map(item => {
+    const itemCustomNote = String(item.custom_note || item.customNote || '').trim();
+    const itemCustomImages = Array.isArray(item.custom_images)
+      ? item.custom_images.filter(Boolean)
+      : (Array.isArray(item.customImages) ? item.customImages.filter(Boolean) : []);
+    const customPhotosHtml = itemCustomImages.length
+      ? `<div class="order-admin-item-custom-photos">${itemCustomImages.map((imgUrl, idx) => `<button type="button" class="order-admin-item-custom-thumb" onclick="openImagePreview('${escapeJs(resolveImageUrl(imgUrl))}')" title="View attached photo ${idx + 1}"><img src="${escapeHtml(resolveImageUrl(imgUrl))}" alt="Attached custom photo ${idx + 1}" loading="lazy" /></button>`).join('')}</div>`
+      : '';
+    const hasCustomBlock = Boolean(itemCustomNote || itemCustomImages.length);
+    return `<div class="order-detail-item"><div><strong>${escapeHtml(item.name_en || item.name_ar || item.id || 'Product')}</strong>${item.variant ? `<small>Option: ${escapeHtml(item.variant)}</small>` : ''}${hasCustomBlock ? `<small class="order-admin-item-custom">${itemCustomNote ? `✨ <b>Custom Request:</b> ${escapeHtml(itemCustomNote)}` : '📷 <b>Attached Photo(s):</b>'}${customPhotosHtml}</small>` : ''}</div><span>${Number(item.qty) || 0} × ${formatOrderMoney(item.unit_price)} EGP</span></div>`;
+  }).join('');
   const shippingIsSaved = order.shipping_fee !== null && order.shipping_fee !== undefined;
   const grand = shippingIsSaved ? Number(order.product_total) + Number(order.shipping_fee) : null;
   const body = document.getElementById('orderModalBody');
@@ -2211,8 +2338,9 @@ function buildOrderConfirmationMessage(order, lang = 'ar') {
   const itemLines = items.flatMap(item => {
     const title = isAr ? (item.name_ar || item.name_en || item.id) : (item.name_en || item.name_ar || item.id);
     const line = `• ${title}${item.variant ? ' (' + item.variant + ')' : ''} — ${item.qty} × ${formatOrderMoney(item.unit_price)} ${cur} = ${formatOrderMoney(Number(item.qty) * Number(item.unit_price))} ${cur}`;
-    return item.custom_note
-      ? [line, `  ↳ ${isAr ? 'تخصيص' : 'Customization'}: ${item.custom_note}`]
+    const itemCustomNote = String(item.custom_note || item.customNote || '').trim();
+    return itemCustomNote
+      ? [line, `  ↳ ${isAr ? 'تخصيص' : 'Customization'}: ${itemCustomNote}`]
       : [line];
   });
 
@@ -2340,6 +2468,18 @@ async function loadReviews() {
     }
     updateReviewCounts();
     renderReviews();
+
+    // Sync homepage reviews section visibility toggle
+    const { data: secSetting } = await supabaseClient
+      .from('website_content')
+      .select('image_url')
+      .eq('id', 'homepage_reviews_enabled')
+      .maybeSingle();
+    const isReviewsVisible = !secSetting || secSetting.image_url !== 'false';
+    const toggleEl = document.getElementById('toggleHomepageReviews');
+    const statusText = document.getElementById('homepageReviewsStatusText');
+    if (toggleEl) toggleEl.checked = isReviewsVisible;
+    if (statusText) statusText.textContent = isReviewsVisible ? 'Visible on homepage & Reviews page' : 'Hidden from homepage & Reviews page';
   } catch (err) {
     console.error(err);
     showToast('Error loading reviews: ' + err.message, 'error');
@@ -2490,6 +2630,10 @@ function renderReviews() {
               </button>
             ` : ''}
 
+            <button type="button" class="btn-review-action btn-review-photo-toggle" onclick="openEditReviewModal('${r.id}')" title="Edit review">
+              ✏️ Edit
+            </button>
+
             <button type="button" class="btn-review-action btn-review-delete" onclick="deleteReview('${r.id}')" title="Delete review">
               🗑️ Delete
             </button>
@@ -2584,6 +2728,155 @@ async function deleteReview(id) {
     showToast('Review deleted permanently.', 'success');
   } catch (err) {
     showToast('Error: ' + err.message, 'error');
+  }
+}
+
+async function toggleHomepageReviewsSection(isVisible) {
+  const statusText = document.getElementById('homepageReviewsStatusText');
+  if (statusText) statusText.textContent = isVisible ? 'Visible on homepage & Reviews page' : 'Hidden from homepage & Reviews page';
+
+  try {
+    const { error } = await supabaseClient
+      .from('website_content')
+      .upsert({
+        id: 'homepage_reviews_enabled',
+        section_name: 'Setting: Public Reviews Visibility',
+        description: 'Internal setting',
+        image_url: isVisible ? 'true' : 'false',
+        default_url: 'true',
+        updated_at: new Date().toISOString()
+      }, { onConflict: 'id' });
+
+    if (error) {
+      showToast('Failed to update reviews visibility setting: ' + error.message, 'error');
+      return;
+    }
+
+    showToast(
+      isVisible
+        ? 'Reviews are now VISIBLE on the homepage and Reviews page.'
+        : 'Reviews are now HIDDEN from the homepage and Reviews page.',
+      'success'
+    );
+  } catch (err) {
+    showToast('Error: ' + err.message, 'error');
+  }
+}
+
+function openAddReviewModal() {
+  document.getElementById('reviewModalTitle').textContent = 'Add Customer Review';
+  document.getElementById('reviewFormId').value = '';
+  document.getElementById('reviewCustomerName').value = '';
+  document.getElementById('reviewLocation').value = '';
+  document.getElementById('reviewRating').value = '5';
+  document.getElementById('reviewStatus').value = 'approved';
+  document.getElementById('reviewDisplayOrder').value = '10';
+  document.getElementById('reviewComment').value = '';
+  document.getElementById('reviewImageUrl').value = '';
+  document.getElementById('reviewShowImage').checked = true;
+  const status = document.getElementById('reviewImageUploadStatus');
+  if (status) status.textContent = '';
+  document.getElementById('reviewModal').classList.add('open');
+}
+
+function openEditReviewModal(id) {
+  const r = allReviews.find(item => String(item.id) === String(id));
+  if (!r) return;
+  document.getElementById('reviewModalTitle').textContent = 'Edit Customer Review';
+  document.getElementById('reviewFormId').value = r.id;
+  document.getElementById('reviewCustomerName').value = r.customer_name || '';
+  document.getElementById('reviewLocation').value = r.location || '';
+  document.getElementById('reviewRating').value = String(r.rating || 5);
+  document.getElementById('reviewStatus').value = r.status || 'approved';
+  document.getElementById('reviewDisplayOrder').value = String(r.display_order ?? 10);
+  document.getElementById('reviewComment').value = r.comment || '';
+  document.getElementById('reviewImageUrl').value = r.image_url || '';
+  document.getElementById('reviewShowImage').checked = r.show_image !== false;
+  const status = document.getElementById('reviewImageUploadStatus');
+  if (status) status.textContent = '';
+  document.getElementById('reviewModal').classList.add('open');
+}
+
+function closeReviewModal() {
+  const modal = document.getElementById('reviewModal');
+  if (modal) modal.classList.remove('open');
+}
+
+async function handleReviewPhotoUpload(input) {
+  const file = input.files && input.files[0];
+  if (!file) return;
+  const status = document.getElementById('reviewImageUploadStatus');
+  if (status) status.textContent = 'Uploading…';
+  try {
+    const ext = file.name.split('.').pop() || 'jpg';
+    const filePath = `admin-reviews/${Date.now()}-${Math.random().toString(36).slice(2, 7)}.${ext}`;
+    const { error: uploadErr } = await supabaseClient.storage.from('review-images').upload(filePath, file, { upsert: true });
+    if (uploadErr) throw uploadErr;
+    const { data: pubData } = supabaseClient.storage.from('review-images').getPublicUrl(filePath);
+    if (pubData && pubData.publicUrl) {
+      document.getElementById('reviewImageUrl').value = pubData.publicUrl;
+      if (status) status.textContent = 'Uploaded ✓';
+    }
+  } catch (err) {
+    if (status) status.textContent = 'Upload failed';
+    showToast('Photo upload failed: ' + err.message, 'error');
+  } finally {
+    input.value = '';
+  }
+}
+
+async function saveReviewForm(e) {
+  e.preventDefault();
+  const btn = document.getElementById('saveReviewBtn');
+  if (btn) btn.disabled = true;
+
+  try {
+    const existingId = document.getElementById('reviewFormId').value.trim();
+    const customer_name = document.getElementById('reviewCustomerName').value.trim();
+    const location = document.getElementById('reviewLocation').value.trim() || null;
+    const rating = Math.max(1, Math.min(5, parseInt(document.getElementById('reviewRating').value, 10) || 5));
+    const status = document.getElementById('reviewStatus').value || 'approved';
+    const display_order = parseInt(document.getElementById('reviewDisplayOrder').value, 10) || 10;
+    const comment = document.getElementById('reviewComment').value.trim();
+    const image_url = document.getElementById('reviewImageUrl').value.trim() || null;
+    const show_image = document.getElementById('reviewShowImage').checked;
+
+    if (!customer_name || !comment) {
+      showToast('Please enter customer name and review comment.', 'error');
+      return;
+    }
+
+    const payload = { customer_name, location, rating, status, display_order, comment, image_url, show_image };
+
+    if (existingId) {
+      const { data, error } = await supabaseClient
+        .from('reviews')
+        .update(payload)
+        .eq('id', existingId)
+        .select()
+        .single();
+      if (error) throw error;
+      const idx = allReviews.findIndex(r => String(r.id) === String(existingId));
+      if (idx !== -1 && data) allReviews[idx] = data;
+      showToast('Customer review updated!', 'success');
+    } else {
+      const { data, error } = await supabaseClient
+        .from('reviews')
+        .insert([payload])
+        .select()
+        .single();
+      if (error) throw error;
+      if (data) allReviews.unshift(data);
+      showToast('Customer review added!', 'success');
+    }
+
+    updateReviewCounts();
+    renderReviews();
+    closeReviewModal();
+  } catch (err) {
+    showToast('Failed to save review: ' + err.message, 'error');
+  } finally {
+    if (btn) btn.disabled = false;
   }
 }
 
@@ -2881,6 +3174,28 @@ async function loadWebsiteContent() {
     } else {
       allWebsiteContent = data || [];
     }
+
+    // Ensure every category (including Men's and any newly added categories) has a Website Content entry
+    const activeCats = allCategories.length ? allCategories : DEFAULT_ADMIN_CATEGORIES;
+    const missingCatEntries = activeCats
+      .filter(cat => !allWebsiteContent.some(item => item.id === `cat_${cat.id}`))
+      .map(cat => ({
+        id: `cat_${cat.id}`,
+        section_name: `Category: ${cat.name_en}`,
+        description: `${cat.name_en} card photo in the categories showcase`,
+        image_url: cat.image || 'assets/images/placeholder-category-bags.jpg',
+        default_url: cat.image || 'assets/images/placeholder-category-bags.jpg'
+      }));
+
+    if (missingCatEntries.length > 0) {
+      const { error: syncErr } = await supabaseClient
+        .from('website_content')
+        .upsert(missingCatEntries, { onConflict: 'id' });
+      if (!syncErr) {
+        allWebsiteContent = allWebsiteContent.concat(missingCatEntries);
+      }
+    }
+
     renderWebsiteContent();
   } catch (err) {
     console.error(err);
@@ -2894,12 +3209,13 @@ function renderWebsiteContent() {
   const container = document.getElementById('contentContainer');
   const countEl = document.getElementById('contentCount');
 
-  if (countEl) countEl.textContent = `${allWebsiteContent.length} Editable Website Image Locations`;
+  const visibleItems = allWebsiteContent.filter(item => item.id !== 'homepage_reviews_enabled');
+  if (countEl) countEl.textContent = `${visibleItems.length} Editable Website Image Locations`;
   if (!container) return;
 
   container.style.display = 'grid';
 
-  container.innerHTML = allWebsiteContent.map(item => {
+  container.innerHTML = visibleItems.map(item => {
     const currentImg = resolveImageUrl(item.image_url);
 
     return `
@@ -3015,6 +3331,14 @@ async function saveContentImage(id) {
     const item = allWebsiteContent.find(c => c.id === id);
     if (item) item.image_url = publicUrl;
 
+    if (id.startsWith('cat_')) {
+      const catId = id.replace(/^cat_/, '');
+      await supabaseClient.from('categories').update({ image: publicUrl }).eq('id', catId);
+      const catObj = allCategories.find(c => c.id === catId);
+      if (catObj) catObj.image = publicUrl;
+      if (categoriesLoaded) renderCategoriesAdminList();
+    }
+
     saveBtn.textContent = 'Saved ✓';
     setTimeout(() => {
       saveBtn.disabled = true;
@@ -3049,6 +3373,13 @@ async function resetContentImage(id) {
 
     item.image_url = item.default_url;
     delete pendingImageFiles[id];
+    if (id.startsWith('cat_')) {
+      const catId = id.replace(/^cat_/, '');
+      await supabaseClient.from('categories').update({ image: item.default_url }).eq('id', catId);
+      const catObj = allCategories.find(c => c.id === catId);
+      if (catObj) catObj.image = item.default_url;
+      if (categoriesLoaded) renderCategoriesAdminList();
+    }
     renderWebsiteContent();
     showToast('Reset to original default image.', 'success');
   } catch (err) {
@@ -3062,6 +3393,344 @@ function openImagePreview(url) {
   if (modal && img) {
     img.src = url;
     modal.classList.add('open');
+  }
+}
+
+// ─── CATEGORIES MANAGEMENT (ADD / REMOVE / REORDER) ────────────────
+function syncCategorySelectors() {
+  const list = allCategories.length ? allCategories : DEFAULT_ADMIN_CATEGORIES;
+
+  // 1. Product filter chips (#categoryChips)
+  const chipsContainer = document.getElementById('categoryChips');
+  if (chipsContainer) {
+    const fixedChips = `
+      <button class="chip ${currentCategory === 'all' ? 'active' : ''}" data-category="all" onclick="filterByCategory('all')">
+        All <span class="chip-count" id="countAll">0</span>
+      </button>
+      <button class="chip ${currentCategory === 'featured' ? 'active' : ''}" data-category="featured" onclick="filterByCategory('featured')">
+        ⭐ Featured <span class="chip-count" id="countFeatured">0</span>
+      </button>
+      <button class="chip ${currentCategory === 'hidden' ? 'active' : ''}" data-category="hidden" onclick="filterByCategory('hidden')">
+        🚫 Hidden <span class="chip-count" id="countHidden">0</span>
+      </button>
+    `;
+    const dynamicChips = list.map(cat =>
+      `<button class="chip ${currentCategory === cat.id ? 'active' : ''}" data-category="${escapeHtml(cat.id)}" onclick="filterByCategory('${escapeJs(cat.id)}')">${escapeHtml(cat.name_en)}</button>`
+    ).join('');
+    chipsContainer.innerHTML = fixedChips + dynamicChips;
+    updateCategoryCounts();
+  }
+
+  // 2. Product modal primary category select (#formCategory)
+  const formSelect = document.getElementById('formCategory');
+  if (formSelect) {
+    const prevVal = formSelect.value;
+    formSelect.innerHTML = list.map(cat =>
+      `<option value="${escapeHtml(cat.id)}">${escapeHtml(cat.name_en)}${cat.name_ar ? ' — ' + escapeHtml(cat.name_ar) : ''}</option>`
+    ).join('');
+    if (prevVal && list.some(c => c.id === prevVal)) {
+      formSelect.value = prevVal;
+    }
+  }
+
+  // 3. Product modal extra category pills (#extraCategoriesSelector)
+  const extraContainer = document.getElementById('extraCategoriesSelector');
+  if (extraContainer) {
+    const selectedSet = new Set(getSelectedExtraCategories());
+    extraContainer.innerHTML = list.map(cat =>
+      `<button type="button" class="cat-pill ${selectedSet.has(cat.id) ? 'selected' : ''}" data-cat="${escapeHtml(cat.id)}" onclick="toggleExtraCategoryPill(this)">${escapeHtml(cat.name_en)}</button>`
+    ).join('');
+  }
+}
+
+async function loadCategories() {
+  const loading = document.getElementById('categoriesLoadingState');
+  if (loading) loading.style.display = 'flex';
+  try {
+    const { data, error } = await supabaseClient
+      .from('categories')
+      .select('*')
+      .order('sort_order', { ascending: true })
+      .order('created_at', { ascending: true });
+
+    if (error) {
+      if (error.message && (error.message.includes('not found') || error.message.includes('does not exist'))) {
+        allCategories = DEFAULT_ADMIN_CATEGORIES.map(c => ({ ...c }));
+      } else {
+        throw error;
+      }
+    } else if (data && data.length > 0) {
+      allCategories = data;
+    } else {
+      allCategories = DEFAULT_ADMIN_CATEGORIES.map(c => ({ ...c }));
+    }
+    categoriesLoaded = true;
+    syncCategorySelectors();
+    renderCategoriesAdminList();
+  } catch (err) {
+    console.warn('loadCategories fallback:', err);
+    if (!allCategories.length) allCategories = DEFAULT_ADMIN_CATEGORIES.map(c => ({ ...c }));
+    syncCategorySelectors();
+    renderCategoriesAdminList();
+  } finally {
+    if (loading) loading.style.display = 'none';
+  }
+}
+
+function renderCategoriesAdminList() {
+  const container = document.getElementById('categoriesListContainer');
+  const countEl = document.getElementById('categoriesCount');
+  if (!container) return;
+
+  const list = allCategories.length ? allCategories : DEFAULT_ADMIN_CATEGORIES;
+  if (countEl) countEl.textContent = `${list.length} Categor${list.length === 1 ? 'y' : 'ies'} (Ordered)`;
+
+  container.innerHTML = list.map((cat, idx) => {
+    const productCount = allProducts.filter(p => p.category === cat.id || (Array.isArray(p.additional_categories) && p.additional_categories.includes(cat.id))).length;
+    const imgSrc = resolveImageUrl(cat.image || 'assets/images/placeholder-category-bags.jpg');
+    const isVisible = cat.is_visible !== false;
+    return `
+      <article class="category-admin-card ${isVisible ? '' : 'is-hidden'}" data-category-id="${escapeHtml(cat.id)}">
+        <div class="category-admin-order-btns">
+          <button type="button" onclick="moveCategoryOrder(${idx}, -1)" ${idx === 0 ? 'disabled' : ''} title="Move up" aria-label="Move ${escapeHtml(cat.name_en)} up">↑</button>
+          <span class="category-order-num">#${idx + 1}</span>
+          <button type="button" onclick="moveCategoryOrder(${idx}, 1)" ${idx === list.length - 1 ? 'disabled' : ''} title="Move down" aria-label="Move ${escapeHtml(cat.name_en)} down">↓</button>
+        </div>
+        <img class="category-admin-thumb" src="${escapeHtml(imgSrc)}" alt="${escapeHtml(cat.name_en)}" loading="lazy" />
+        <div class="category-admin-info">
+          <div class="category-admin-names">
+            <strong>${escapeHtml(cat.name_en)}</strong>
+            <span class="category-admin-ar">${escapeHtml(cat.name_ar || '')}</span>
+            ${!isVisible ? '<span class="category-hidden-badge">🚫 Hidden</span>' : ''}
+          </div>
+          <div class="category-admin-meta">
+            <span class="category-slug-badge">${escapeHtml(cat.id)}</span>
+            <span>${productCount} product${productCount === 1 ? '' : 's'}</span>
+          </div>
+        </div>
+        <div class="category-admin-actions">
+          <label class="toggle-switch toggle-switch-sm" title="${isVisible ? 'Visible on website (click to hide)' : 'Hidden from website (click to show)'}">
+            <input type="checkbox" ${isVisible ? 'checked' : ''} onchange="toggleCategoryVisibility('${escapeJs(cat.id)}', this.checked)" />
+            <span class="slider"></span>
+          </label>
+          <button type="button" class="btn-review-action btn-review-photo-toggle" onclick="openEditCategoryModal('${escapeJs(cat.id)}')" title="Edit category">✏️ Edit</button>
+          <button type="button" class="btn-review-action btn-delete-order" onclick="deleteCategory('${escapeJs(cat.id)}')" title="Remove category">🗑️ Remove</button>
+        </div>
+      </article>
+    `;
+  }).join('');
+}
+
+async function moveCategoryOrder(index, direction) {
+  const target = index + direction;
+  if (target < 0 || target >= allCategories.length) return;
+  const moved = allCategories.splice(index, 1)[0];
+  allCategories.splice(target, 0, moved);
+  allCategories.forEach((cat, idx) => { cat.sort_order = (idx + 1) * 10; });
+
+  renderCategoriesAdminList();
+  syncCategorySelectors();
+
+  try {
+    const updates = allCategories.map(cat =>
+      supabaseClient.from('categories').upsert({
+        id: cat.id,
+        slug: cat.slug || cat.id,
+        name_en: cat.name_en,
+        name_ar: cat.name_ar,
+        description_en: cat.description_en || '',
+        description_ar: cat.description_ar || '',
+        image: cat.image || 'assets/images/placeholder-category-bags.jpg',
+        sort_order: cat.sort_order
+      }, { onConflict: 'id' })
+    );
+    const results = await Promise.all(updates);
+    const failed = results.find(r => r.error);
+    if (failed && failed.error) throw failed.error;
+    showToast('Category order updated.', 'success');
+  } catch (err) {
+    showToast('Could not save category order: ' + err.message, 'error');
+  }
+}
+
+function openAddCategoryModal() {
+  document.getElementById('catModalTitle').textContent = 'Add Category';
+  document.getElementById('catFormOriginalId').value = '';
+  document.getElementById('catNameEn').value = '';
+  document.getElementById('catNameAr').value = '';
+  const idInput = document.getElementById('catIdInput');
+  idInput.value = '';
+  idInput.readOnly = false;
+  const maxOrder = allCategories.reduce((m, c) => Math.max(m, Number(c.sort_order) || 0), 0);
+  document.getElementById('catSortOrder').value = maxOrder + 10;
+  document.getElementById('catDescEn').value = '';
+  document.getElementById('catDescAr').value = '';
+  document.getElementById('catImageUrl').value = 'assets/images/placeholder-category-bags.jpg';
+  const visCheck = document.getElementById('catIsVisible');
+  if (visCheck) visCheck.checked = true;
+  const status = document.getElementById('catImageUploadStatus');
+  if (status) status.textContent = '';
+  document.getElementById('categoryModal').classList.add('open');
+}
+
+function openEditCategoryModal(id) {
+  const cat = allCategories.find(c => c.id === id);
+  if (!cat) return;
+  document.getElementById('catModalTitle').textContent = 'Edit Category';
+  document.getElementById('catFormOriginalId').value = cat.id;
+  document.getElementById('catNameEn').value = cat.name_en || '';
+  document.getElementById('catNameAr').value = cat.name_ar || '';
+  const idInput = document.getElementById('catIdInput');
+  idInput.value = cat.id;
+  idInput.readOnly = true;
+  document.getElementById('catSortOrder').value = Number(cat.sort_order) || 10;
+  document.getElementById('catDescEn').value = cat.description_en || '';
+  document.getElementById('catDescAr').value = cat.description_ar || '';
+  document.getElementById('catImageUrl').value = cat.image || '';
+  const visCheck = document.getElementById('catIsVisible');
+  if (visCheck) visCheck.checked = cat.is_visible !== false;
+  const status = document.getElementById('catImageUploadStatus');
+  if (status) status.textContent = '';
+  document.getElementById('categoryModal').classList.add('open');
+}
+
+function closeCategoryModal() {
+  const modal = document.getElementById('categoryModal');
+  if (modal) modal.classList.remove('open');
+}
+
+function onCategoryNameEnInput() {
+  const originalId = document.getElementById('catFormOriginalId').value;
+  if (originalId) return; // keep existing ID immutable
+  const nameEn = document.getElementById('catNameEn').value.trim();
+  const slug = nameEn.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+  document.getElementById('catIdInput').value = slug;
+}
+
+async function handleCategoryPhotoUpload(input) {
+  const file = input.files && input.files[0];
+  if (!file) return;
+  const status = document.getElementById('catImageUploadStatus');
+  if (status) status.textContent = 'Uploading…';
+  try {
+    const ext = file.name.split('.').pop() || 'jpg';
+    const filePath = `categories/${Date.now()}-${Math.random().toString(36).slice(2, 7)}.${ext}`;
+    const { error: uploadErr } = await supabaseClient.storage.from('site-images').upload(filePath, file, { upsert: true });
+    if (uploadErr) throw uploadErr;
+    const { data: pubData } = supabaseClient.storage.from('site-images').getPublicUrl(filePath);
+    if (pubData && pubData.publicUrl) {
+      document.getElementById('catImageUrl').value = pubData.publicUrl;
+      if (status) status.textContent = 'Uploaded ✓';
+    }
+  } catch (err) {
+    if (status) status.textContent = 'Upload failed';
+    showToast('Photo upload failed: ' + err.message, 'error');
+  } finally {
+    input.value = '';
+  }
+}
+
+async function saveCategoryForm(e) {
+  e.preventDefault();
+  const btn = document.getElementById('saveCategoryBtn');
+  if (btn) btn.disabled = true;
+
+  try {
+    const originalId = document.getElementById('catFormOriginalId').value.trim();
+    const id = (originalId || document.getElementById('catIdInput').value.trim().toLowerCase()).replace(/[^a-z0-9\-_]/g, '');
+    const name_en = document.getElementById('catNameEn').value.trim();
+    const name_ar = document.getElementById('catNameAr').value.trim();
+    const sort_order = parseInt(document.getElementById('catSortOrder').value, 10) || 10;
+    const description_en = document.getElementById('catDescEn').value.trim();
+    const description_ar = document.getElementById('catDescAr').value.trim();
+    const image = document.getElementById('catImageUrl').value.trim() || 'assets/images/placeholder-category-bags.jpg';
+    const visCheck = document.getElementById('catIsVisible');
+    const is_visible = visCheck ? visCheck.checked : true;
+
+    if (!id || !name_en || !name_ar) {
+      showToast('Please enter ID, English name, and Arabic name.', 'error');
+      return;
+    }
+
+    if (!originalId && allCategories.some(c => c.id === id)) {
+      showToast(`Category ID "${id}" already exists.`, 'error');
+      return;
+    }
+
+    const payload = { id, slug: id, name_en, name_ar, description_en, description_ar, image, sort_order, is_visible };
+    const { error } = await supabaseClient.from('categories').upsert(payload, { onConflict: 'id' });
+    if (error) throw error;
+
+    await supabaseClient.from('website_content').upsert({
+      id: `cat_${id}`,
+      section_name: `Category: ${name_en}`,
+      description: `${name_en} card photo in the categories showcase`,
+      image_url: image,
+      default_url: image,
+      updated_at: new Date().toISOString()
+    }, { onConflict: 'id' });
+    if (allWebsiteContent.length > 0) loadWebsiteContent();
+
+    await loadCategories();
+    closeCategoryModal();
+    showToast(originalId ? 'Category updated!' : 'Category added!', 'success');
+  } catch (err) {
+    showToast('Failed to save category: ' + err.message, 'error');
+  } finally {
+    if (btn) btn.disabled = false;
+  }
+}
+
+async function toggleCategoryVisibility(id, isVisible) {
+  try {
+    const { error } = await supabaseClient
+      .from('categories')
+      .update({ is_visible: isVisible })
+      .eq('id', id);
+
+    if (error) {
+      showToast('Failed to update visibility: ' + error.message, 'error');
+      renderCategoriesAdminList();
+      return;
+    }
+
+    const cat = allCategories.find(c => c.id === id);
+    if (cat) cat.is_visible = isVisible;
+    renderCategoriesAdminList();
+    showToast(
+      isVisible
+        ? `Category "${cat ? cat.name_en : id}" is now visible on the website.`
+        : `Category "${cat ? cat.name_en : id}" and its products are now hidden from the website.`,
+      'success'
+    );
+  } catch (err) {
+    showToast('Error: ' + err.message, 'error');
+    renderCategoriesAdminList();
+  }
+}
+
+async function deleteCategory(id) {
+  const cat = allCategories.find(c => c.id === id);
+  const name = cat ? cat.name_en : id;
+  const usedCount = allProducts.filter(p => p.category === id).length;
+  const msg = usedCount > 0
+    ? `Remove category "${name}"? (${usedCount} product(s) currently have it as primary category — they won't be deleted, just uncategorized from this tab.)`
+    : `Remove category "${name}"?`;
+  if (!confirm(msg)) return;
+
+  try {
+    const { error } = await supabaseClient.from('categories').delete().eq('id', id);
+    if (error) throw error;
+    await supabaseClient.from('website_content').delete().eq('id', `cat_${id}`);
+    allWebsiteContent = allWebsiteContent.filter(c => c.id !== `cat_${id}`);
+    if (allWebsiteContent.length > 0) renderWebsiteContent();
+    allCategories = allCategories.filter(c => c.id !== id);
+    if (currentCategory === id) currentCategory = 'all';
+    syncCategorySelectors();
+    renderCategoriesAdminList();
+    showToast(`Category "${name}" removed.`, 'success');
+  } catch (err) {
+    showToast('Failed to remove category: ' + err.message, 'error');
   }
 }
 
