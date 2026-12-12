@@ -57,13 +57,23 @@ WITH CHECK (true);
 GRANT SELECT, INSERT ON public.reviews TO anon;
 GRANT ALL ON public.reviews TO authenticated;
 
--- Sample approved reviews to start with
+-- Clean up any previously duplicated reviews sharing the same author & comment
+DELETE FROM public.reviews a
+USING public.reviews b
+WHERE a.ctid > b.ctid
+  AND a.customer_name = b.customer_name
+  AND a.comment = b.comment;
+
+-- Sample approved reviews to start with (only inserted when table is empty)
 INSERT INTO public.reviews (customer_name, rating, comment, image_url, show_image, status, display_order)
-VALUES
-('نادية الشريف — القاهرة', 5, 'الحقيبة الكروس تفاصيلها مبهرة بجد! ريحة الجلد الطبيعي والخياطة اليدوية متقنة جداً، والتغليف راقي كأنه هدية ملكية.', 'assets/images/product-classic-crossbody-01.jpg', true, 'approved', 1),
-('طارق محمود — الإسكندرية', 5, 'اشتريت محفظة جلد طبيعي بحفر اسمي بالخط العربي، جودة عالمية وفخر للصناعة اليدوية المصرية. تسلم إيديكم يا أهل زهرة!', 'assets/images/product-classic-crossbody-02.jpg', true, 'approved', 2),
-('Sarah Jenkins — Cairo', 5, 'Exceptional Egyptian leather craftsmanship. The mandala hand-painted detailing is unique and gets compliments everywhere I go.', 'assets/images/product-classic-crossbody-03.jpg', true, 'approved', 3)
-ON CONFLICT DO NOTHING;
+SELECT v.customer_name, v.rating, v.comment, v.image_url, v.show_image, v.status, v.display_order
+FROM (
+  VALUES
+  ('نادية الشريف — القاهرة', 5, 'الحقيبة الكروس تفاصيلها مبهرة بجد! ريحة الجلد الطبيعي والخياطة اليدوية متقنة جداً، والتغليف راقي كأنه هدية ملكية.', 'assets/images/product-classic-crossbody-01.jpg', true, 'approved', 1),
+  ('طارق محمود — الإسكندرية', 5, 'اشتريت محفظة جلد طبيعي بحفر اسمي بالخط العربي، جودة عالمية وفخر للصناعة اليدوية المصرية. تسلم إيديكم يا أهل زهرة!', 'assets/images/product-classic-crossbody-02.jpg', true, 'approved', 2),
+  ('Sarah Jenkins — Cairo', 5, 'Exceptional Egyptian leather craftsmanship. The mandala hand-painted detailing is unique and gets compliments everywhere I go.', 'assets/images/product-classic-crossbody-03.jpg', true, 'approved', 3)
+) AS v(customer_name, rating, comment, image_url, show_image, status, display_order)
+WHERE NOT EXISTS (SELECT 1 FROM public.reviews);
 
 
 -- ==============================================================================
@@ -267,6 +277,7 @@ VALUES
 ('cat_wallets', 'Category: Wallets', 'Wallets card photo in the categories showcase', 'assets/images/placeholder-category-wallets.jpg', 'assets/images/placeholder-category-wallets.jpg'),
 ('cat_passports', 'Category: Passports', 'Passport covers card photo in the categories showcase', 'assets/images/placeholder-category-passports.jpg', 'assets/images/placeholder-category-passports.jpg'),
 ('cat_belts', 'Category: Belts', 'Belts card photo in the categories showcase', 'assets/images/placeholder-category-belts.jpg', 'assets/images/placeholder-category-belts.jpg'),
+('cat_mens', 'Category: Men''s Collection', 'Men''s collection card photo in the categories showcase', 'assets/images/placeholder-category-wallets.jpg', 'assets/images/placeholder-category-wallets.jpg'),
 ('cat_quran', 'Category: Quran Covers', 'Quran covers card photo in the categories showcase', 'assets/images/placeholder-category-quran.jpg', 'assets/images/placeholder-category-quran.jpg'),
 ('cat_custom', 'Category: Custom Orders', 'Custom orders card photo in the categories showcase', 'assets/images/placeholder-category-custom.jpg', 'assets/images/placeholder-category-custom.jpg')
 ON CONFLICT (id) DO UPDATE SET
@@ -344,3 +355,65 @@ WITH CHECK (bucket_id = 'site-images');
 ALTER TABLE public.products ADD COLUMN IF NOT EXISTS show_discount_badge BOOLEAN DEFAULT true;
 ALTER TABLE public.products ADD COLUMN IF NOT EXISTS is_out_of_stock BOOLEAN DEFAULT false;
 ALTER TABLE public.products ADD COLUMN IF NOT EXISTS color_variants JSONB NOT NULL DEFAULT '{}'::jsonb;
+ALTER TABLE public.products ALTER COLUMN material_en SET DEFAULT '100% Genuine Tanned Cowhide Leather';
+ALTER TABLE public.products ALTER COLUMN material_ar SET DEFAULT 'جلد بقري مدبوغ طبيعي ١٠٠٪';
+
+UPDATE public.products
+SET material_en = '100% Genuine Tanned Cowhide Leather',
+    material_ar = 'جلد بقري مدبوغ طبيعي ١٠٠٪'
+WHERE COALESCE(material_ar, '') NOT IN (
+  'جلد بقري مدبوغ طبيعي ١٠٠٪',
+  'جلد بقري نباتي مصبوغ طبيعي ١٠٠٪',
+  'جلد ماعز طبيعي ١٠٠٪',
+  'جلد لباني نباتي مصبوغ طبيعي ١٠٠٪',
+  'جلد بقري طبع تمساح طبيعي ١٠٠٪'
+);
+
+
+-- ==============================================================================
+-- SECTION 5: DYNAMIC PRODUCT CATEGORIES MANAGEMENT
+-- ==============================================================================
+
+CREATE TABLE IF NOT EXISTS public.categories (
+    id TEXT PRIMARY KEY,
+    slug TEXT NOT NULL,
+    name_en TEXT NOT NULL,
+    name_ar TEXT NOT NULL,
+    description_en TEXT DEFAULT '',
+    description_ar TEXT DEFAULT '',
+    image TEXT DEFAULT 'assets/images/placeholder-category-bags.jpg',
+    sort_order INTEGER NOT NULL DEFAULT 10,
+    is_visible BOOLEAN NOT NULL DEFAULT true,
+    created_at TIMESTAMPTZ DEFAULT now()
+);
+
+ALTER TABLE public.categories ADD COLUMN IF NOT EXISTS is_visible BOOLEAN NOT NULL DEFAULT true;
+
+INSERT INTO public.categories (id, slug, name_en, name_ar, description_en, description_ar, image, sort_order)
+VALUES
+('bags', 'bags', 'Crossbody & Bags', 'حقائب وكروس', 'Artisanal shoulder bags, backpacks and totes tailored from full-grain leather.', 'حقائب كتف وظهر وتوت يدوية الصنع من أجود أنواع الجلود الطبيعية.', 'assets/images/placeholder-category-bags.jpg', 10),
+('wallets', 'wallets', 'Wallets & Cardholders', 'محافظ وحوامل بطاقات', 'Sleek bifold wallets and slim minimalist cardholders with stamped initials.', 'محافظ ثنائية الطي وحوامل بطاقات رفيعة مع حفر الحروف والأسماء.', 'assets/images/placeholder-category-wallets.jpg', 20),
+('passports', 'passports', 'Passport Holders', 'أغلفة جوازات السفر', 'Heritage travel covers with custom Arabic calligraphy and gold foil stamping.', 'أغلفة سفر تراثية راقية بتطريز وحفر الخط العربي والرقائق الذهبية.', 'assets/images/placeholder-category-passports.jpg', 30),
+('belts', 'belts', 'Handcrafted Belts', 'أحزمة جلد طبيعي', 'Full-grain thick leather belts with solid brushed antique brass buckles.', 'أحزمة متينة من الجلد السميك الفاخر بإبزيم نحاسي كلاسيكي عتيق.', 'assets/images/placeholder-category-belts.jpg', 40),
+('mens', 'mens', 'Men''s Collection', 'تشكيلة رجالي', 'Classic men''s leather wallets, belts, cardholders, and everyday essentials.', 'محافظ وأحزمة وإكسسوارات رجالية فاخرة من الجلد الطبيعي الخالص.', 'assets/images/placeholder-category-wallets.jpg', 50),
+('quran', 'quran', 'Quran Covers', 'أغلفة المصحف الشريف', 'Hand-embossed genuine leather covers featuring intricate Islamic Arabesque motifs.', 'أغلفة جلدية فاخرة محفورة يدويًا بنقوش إسلامية وزخارف أرابيسك أصيلة.', 'assets/images/placeholder-category-quran.jpg', 60),
+('custom', 'custom', 'Custom Orders', 'طلبات خاصة وتطريز', 'Bespoke handmade gifts, customized monograms, initials, and tailored dimensions.', 'هدايا يدوية مخصصة، حفر الأسماء والأحرف، ومقاسات خاصة حسب الطلب.', 'assets/images/placeholder-category-custom.jpg', 70)
+ON CONFLICT (id) DO NOTHING;
+
+ALTER TABLE public.categories ENABLE ROW LEVEL SECURITY;
+
+DROP POLICY IF EXISTS "Public can view categories" ON public.categories;
+DROP POLICY IF EXISTS "Admins can manage categories" ON public.categories;
+
+CREATE POLICY "Public can view categories"
+ON public.categories FOR SELECT
+USING (true);
+
+CREATE POLICY "Admins can manage categories"
+ON public.categories FOR ALL
+TO authenticated
+USING (true)
+WITH CHECK (true);
+
+GRANT SELECT ON public.categories TO anon;
+GRANT ALL ON public.categories TO authenticated;

@@ -137,6 +137,10 @@ BEGIN
       'unit_price', v_product.price,
       'qty', v_qty,
       'custom_note', COALESCE(v_item->>'custom_note', ''),
+      'custom_images', CASE
+        WHEN jsonb_typeof(v_item->'custom_images') = 'array' THEN v_item->'custom_images'
+        ELSE '[]'::jsonb
+      END,
       'variant', COALESCE(v_item->>'variant', '')
     ));
   END LOOP;

@@ -9,7 +9,7 @@
     content="Zahra Leather Crafts in Alexandria, Egypt — Handcrafted bags, wallets, passport holders, belts, and bespoke leather goods with custom name and calligraphy engravings." />
 
   <!-- Stylesheets -->
-  <link rel="stylesheet" href="css/style.css?v=4.9" />
+  <link rel="stylesheet" href="css/style.css?v=5.4" />
   <link rel="stylesheet" href="css/rtl.css" />
   <link rel="stylesheet" href="css/responsive.css?v=4.3" />
   <link rel="icon" type="image/png" href="assets/icons/logo-transparent.png" />
@@ -20,8 +20,7 @@
   <!-- Slim Top Announcement Bar -->
   <aside class="announcement-bar" role="region" aria-label="Announcement">
     <div class="inner-content">
-      <span data-i18n="announcement">handcrafted in Alexandria 🏛️ | Custom orders & personalized calligraphy | Shipping
-        across Egypt</span>
+      <span data-i18n="announcement">Handcrafted in Alexandria 🏛️ | Shipping all over Egypt</span>
     </div>
   </aside>
 
@@ -203,6 +202,17 @@
           <div class="category-card-content">
             <h3 class="category-card-title" data-i18n="navBelts">أحزمة جلد طبيعي</h3>
             <p class="category-card-desc">أحزمة متينة من الجلد السميك الفاخر بإبزيم نحاسي كلاسيكي عتيق.</p>
+          </div>
+        </a>
+
+        <!-- Men's Collection -->
+        <a href="shop.html?cat=mens" class="category-card">
+          <img src="assets/images/placeholder-category-wallets.jpg" alt="Men's Leather Collection"
+            class="category-card-image" />
+          <div class="category-card-overlay"></div>
+          <div class="category-card-content">
+            <h3 class="category-card-title" data-i18n="navMens">تشكيلة رجالي</h3>
+            <p class="category-card-desc">محافظ وأحزمة وإكسسوارات رجالية فاخرة من الجلد الطبيعي الخالص.</p>
           </div>
         </a>
 
@@ -678,10 +688,9 @@
           </div>
 
           <div class="form-group">
-            <label for="checkoutNotes" class="form-label" data-i18n="fieldCustomLabel">Additional Notes
-              (Optional)</label>
+            <label for="checkoutNotes" class="form-label" data-i18n="fieldCustomLabel">Order Notes (Optional)</label>
             <textarea id="checkoutNotes" class="form-textarea" data-i18n-placeholder="fieldCustomPlaceholder"
-              placeholder="Any special requests or customization notes"></textarea>
+              placeholder=""></textarea>
           </div>
 
           <div style="display: flex; gap: 12px; margin-top: 20px;">
@@ -849,10 +858,9 @@
           </div>
 
           <div class="form-group">
-            <label for="orderCustomNotes" class="form-label" data-i18n="fieldCustomLabel">طلب التخصيص أو حفر الاسم أو أي
-              ملاحظة (اختياري)</label>
+            <label for="orderCustomNotes" class="form-label" data-i18n="fieldCustomLabel">ملاحظات الطلب (اختياري)</label>
             <textarea id="orderCustomNotes" class="form-textarea" data-i18n-placeholder="fieldCustomPlaceholder"
-              placeholder="مثال: أريد حفر اسم 'محمد' بالخط العربي على الزاوية اليمين ولون الخيط بيج"></textarea>
+              placeholder=""></textarea>
           </div>
 
           <button type="submit" class="btn-modal-submit" id="btnSubmitWhatsAppOrder">
@@ -874,11 +882,11 @@
 
   <!-- Scripts -->
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-  <script src="js/data.js?v=3.4"></script>
-  <script src="js/cart.js?v=3.1"></script>
-  <script src="js/app.js?v=3.7"></script>
-  <script src="js/supabase-client.js?v=3.0"></script>
-  <script src="js/reviews.js?v=3.0"></script>
+  <script src="js/data.js?v=4.2"></script>
+  <script src="js/cart.js?v=3.4"></script>
+  <script src="js/app.js?v=4.1"></script>
+  <script src="js/supabase-client.js?v=3.1"></script>
+  <script src="js/reviews.js?v=3.1"></script>
   <script>
     // Populate Home Featured Grid
     document.addEventListener('DOMContentLoaded', function () {
@@ -949,6 +957,37 @@
         next.addEventListener('click', function () { moveCategories(1); });
         track.addEventListener('scroll', updateCategoryArrows, { passive: true });
         window.addEventListener('resize', updateCategoryArrows);
+
+        function renderDynamicCategoryCards() {
+          if (!Array.isArray(window.CATEGORIES) || !window.CATEGORIES.length) return;
+          const lang = (window.ZahraApp && window.ZahraApp.currentLang) || 'en';
+          const esc = s => String(s || '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+          track.innerHTML = window.CATEGORIES.map(function (cat) {
+            const title = lang === 'ar' ? (cat.name_ar || cat.name_en) : (cat.name_en || cat.name_ar);
+            const desc = lang === 'ar' ? (cat.description_ar || cat.description_en || '') : (cat.description_en || cat.description_ar || '');
+            const img = cat.image || 'assets/images/placeholder-category-bags.jpg';
+            return `<a href="shop.html?cat=${encodeURIComponent(cat.slug || cat.id)}" class="category-card">
+              <img src="${esc(img)}" alt="${esc(title)}" class="category-card-image" />
+              <div class="category-card-overlay"></div>
+              <div class="category-card-content">
+                <h3 class="category-card-title">${esc(title)}</h3>
+                <p class="category-card-desc">${esc(desc)}</p>
+              </div>
+            </a>`;
+          }).join('');
+          updateCategoryArrows();
+          if (typeof window.syncWebsiteContentFromSupabase === 'function') {
+            window.syncWebsiteContentFromSupabase();
+          }
+        }
+
+        document.addEventListener('zahra:categories-updated', renderDynamicCategoryCards);
+        document.querySelectorAll('.lang-toggle-btn').forEach(function (btn) {
+          btn.addEventListener('click', function () {
+            setTimeout(renderDynamicCategoryCards, 30);
+          });
+        });
+
         updateCategoryArrows();
       });
 

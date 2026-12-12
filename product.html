@@ -9,7 +9,7 @@
     content="Detailed craftsmanship, materials, dimensions, and custom engraving options for Zahra Leather Crafts handcrafted products." />
 
   <!-- Stylesheets -->
-  <link rel="stylesheet" href="css/style.css?v=3.7" />
+  <link rel="stylesheet" href="css/style.css?v=5.4" />
   <link rel="stylesheet" href="css/rtl.css" />
   <link rel="stylesheet" href="css/responsive.css?v=4.3" />
   <link rel="icon" type="image/png" href="assets/icons/logo-transparent.png" />
@@ -20,7 +20,7 @@
   <!-- Slim Top Announcement Bar -->
   <aside class="announcement-bar" role="region" aria-label="Announcement">
     <div class="inner-content">
-      <span data-i18n="announcement">handcrafted in Alexandria 🏛️ | Custom orders | Shipping all over Egypt</span>
+      <span data-i18n="announcement">Handcrafted in Alexandria 🏛️ | Shipping all over Egypt</span>
     </div>
   </aside>
 
@@ -134,21 +134,41 @@
           <div
             style="margin-top: 24px; padding: 24px; background: var(--bg-surface-soft); border: 1px solid var(--border-subtle); border-radius: var(--radius-md);">
             <div class="form-group" style="margin-bottom: 20px;">
-              <label class="form-label" style="font-weight: 600; margin-bottom: 6px; display: block;"
-                data-i18n="quantityLabel">الكمية:</label>
-              <div style="display: flex; align-items: center; flex-wrap: wrap; gap: 20px;">
+              <div class="product-qty-row">
+                <label class="form-label product-qty-label" data-i18n="quantityLabel">الكمية:</label>
                 <div class="quantity-control" aria-label="Quantity Selector">
                   <button type="button" class="qty-btn" id="qtyMinusBtn" aria-label="Decrease Quantity">−</button>
                   <input type="text" id="productQtyInput" class="qty-input" value="1" readonly />
                   <button type="button" class="qty-btn" id="qtyPlusBtn" aria-label="Increase Quantity">+</button>
                 </div>
-                <div id="detailTotalPriceDisplay"
-                  style="font-size: 1.15rem; font-weight: 700; color: var(--leather-espresso);">
-                  1450 <span class="currency" style="font-size: 0.95rem; font-weight: 600;">ج.م</span>
-                </div>
+              </div>
+              <div id="detailTotalPriceDisplay" class="product-qty-price">
+                1450 <span class="currency" style="font-size: 0.95rem; font-weight: 600;">ج.م</span>
               </div>
               <small style="display: block; font-size: 0.78rem; color: var(--text-muted); margin-top: 6px;"
                 data-i18n="shippingFeeNote">تضاف رسوم الشحن</small>
+            </div>
+
+            <div class="form-group product-custom-request-group">
+              <label for="productCustomNoteInput" class="form-label product-custom-request-label"
+                data-i18n="productCustomRequestLabel">أي طلب تخصيص إضافي (اختياري)</label>
+              <textarea id="productCustomNoteInput" class="form-textarea product-custom-request-input" rows="2"
+                maxlength="400" data-i18n-placeholder="productCustomRequestPlaceholder"
+                placeholder="مثال: حفر ليزر اسم 'أحمد' بالخط العربي أسفل اليمين"></textarea>
+              <div class="product-custom-photo-row">
+                <label for="productCustomImageInput" class="product-custom-photo-btn">
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                    <rect x="3" y="3" width="18" height="18" rx="2" ry="2"></rect>
+                    <circle cx="8.5" cy="8.5" r="1.5"></circle>
+                    <polyline points="21 15 16 10 5 21"></polyline>
+                  </svg>
+                  <span data-i18n="productCustomPhotoBtn">إرفاق صورة أو لوجو (اختياري)</span>
+                </label>
+                <input type="file" id="productCustomImageInput" accept="image/*" multiple hidden />
+                <span class="product-custom-photo-hint" data-i18n="productCustomPhotoHint">للحفر بالليزر أو شكل الخط أو مرجع للون</span>
+              </div>
+              <div id="productCustomPhotoPreview" class="product-custom-photo-preview" hidden></div>
+              <p id="productCustomPhotoError" class="product-custom-photo-error" hidden></p>
             </div>
 
             <div style="display: flex; gap: 12px; flex-wrap: wrap;">
@@ -174,7 +194,7 @@
 
             <p class="order-help-note" style="margin-top: 14px; text-align: center; margin-bottom: 0;"
               data-i18n="orderHelpText">
-              أضف هذه القطعة إلى السلة، ثم افتح السلة لإتمام الطلب وتأكيده عبر واتساب.
+              أضف هذه القطعة إلى السلة، ثم افتح السلة لإتمام الطلب وتأكيد طلبك.
             </p>
           </div>
 
@@ -184,7 +204,7 @@
               data-i18n="specifications">مواصفات القطعة</h4>
             <div class="spec-item">
               <span class="spec-label" data-i18n="materialLabel">نوع الجلد والخامات:</span>
-              <span class="spec-val" id="detailMaterial">جلد بقر مصري طبيعي ١٠٠٪ مدبوغ نباتياً بالكامل</span>
+              <span class="spec-val" id="detailMaterial">جلد بقري مدبوغ طبيعي ١٠٠٪</span>
             </div>
             <div class="spec-item">
               <span class="spec-label" data-i18n="dimensionsLabel">الأبعاد والمقاس:</span>
@@ -202,6 +222,7 @@
               <li>✓ <span data-i18n="guarantee1">جلد طبيعي مصري أصيل مدبوغ نباتياً بالكامل.</span></li>
               <li>✓ <span data-i18n="guarantee2">خياطة يدوية بخيوط مشمعة لا تنقطع.</span></li>
               <li>✓ <span data-i18n="guarantee3">معاينة التصميم وتفاصيل الخط العربي قبل التنفيذ.</span></li>
+              <li>✓ <span data-i18n="guarantee4">خدمة ما بعد البيع.</span></li>
             </ul>
           </div>
         </div>
@@ -448,10 +469,9 @@
               placeholder="Governorate, City, Street, Building, Landmark"></textarea>
           </div>
           <div class="form-group">
-            <label for="checkoutNotes" class="form-label" data-i18n="fieldCustomLabel">Additional Notes
-              (Optional)</label>
+            <label for="checkoutNotes" class="form-label" data-i18n="fieldCustomLabel">Order Notes (Optional)</label>
             <textarea id="checkoutNotes" class="form-textarea" data-i18n-placeholder="fieldCustomPlaceholder"
-              placeholder="Any special requests or customization notes"></textarea>
+              placeholder=""></textarea>
           </div>
           <div style="display: flex; gap: 12px; margin-top: 20px;">
             <button type="button" class="btn-secondary" id="cartCheckoutBackBtn" style="flex: 1;"
@@ -481,11 +501,11 @@
 
   <!-- Scripts -->
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-  <script src="js/data.js?v=3.4"></script>
-  <script src="js/cart.js?v=3.1"></script>
-  <script src="js/app.js?v=3.7"></script>
-  <script src="js/supabase-client.js?v=3.0"></script>
-  <script src="js/product.js?v=3.4"></script>
+  <script src="js/data.js?v=4.2"></script>
+  <script src="js/cart.js?v=3.4"></script>
+  <script src="js/app.js?v=4.1"></script>
+  <script src="js/supabase-client.js?v=3.1"></script>
+  <script src="js/product.js?v=3.9"></script>
 </body>
 
 </html>

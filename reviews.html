@@ -9,7 +9,7 @@
     content="Read verified customer reviews of Zahra Leather Crafts handmade leather bags, wallets, passport covers, and custom orders in Alexandria, Egypt." />
 
   <!-- Stylesheets -->
-  <link rel="stylesheet" href="css/style.css?v=4.2" />
+  <link rel="stylesheet" href="css/style.css?v=5.4" />
   <link rel="stylesheet" href="css/rtl.css" />
   <link rel="stylesheet" href="css/responsive.css?v=4.0" />
   <link rel="icon" type="image/png" href="assets/icons/logo-transparent.png" />
@@ -20,7 +20,7 @@
   <!-- Slim Top Announcement Bar -->
   <aside class="announcement-bar" role="region" aria-label="Announcement">
     <div class="inner-content">
-      <span data-i18n="announcement">handcrafted in Alexandria 🏛️ | Custom orders & personalized calligraphy | Shipping across Egypt</span>
+      <span data-i18n="announcement">Handcrafted in Alexandria 🏛️ | Shipping all over Egypt</span>
     </div>
   </aside>
 
@@ -98,7 +98,7 @@
         <p style="color: #E0D3C5; max-width: 680px; margin: 0 auto; font-size: 1.1rem; line-height: 1.7;"
           data-i18n="reviewsSubtitle">فخورون بثقة عملائنا في قطع زهرة الجلدية المصنوعة يدوياً بحب وإتقان</p>
         
-        <div style="display: inline-flex; align-items: center; gap: 10px; background: rgba(255,255,255,0.1); padding: 8px 18px; border-radius: var(--radius-full); border: 1px solid rgba(255,255,255,0.2); margin-top: 20px;">
+        <div id="reviewsRatingBadge" style="display: inline-flex; align-items: center; gap: 10px; background: rgba(255,255,255,0.1); padding: 8px 18px; border-radius: var(--radius-full); border: 1px solid rgba(255,255,255,0.2); margin-top: 20px;">
           <span style="color: #f59e0b; font-size: 1.2rem;">★★★★★</span>
           <span style="font-weight: 700; color: #fff; font-size: 0.95rem;">5.0 / 5</span>
           <span style="color: #E0D3C5; font-size: 0.85rem;">(<span id="reviewsTotalCount">...</span> <span data-i18n="verifiedReviews">تقييم معتمد</span>)</span>
@@ -170,7 +170,7 @@
         </div>
 
         <!-- Approved Reviews Showcase Section -->
-        <div style="margin-top: 60px;">
+        <div id="reviewsShowcaseSection" style="margin-top: 60px;">
           <div class="section-header" style="text-align: center; margin-bottom: 40px;">
             <h2 class="section-title" style="font-size: 2rem;" data-i18n="approvedReviewsTitle">تجارب العملاء المعتمدة</h2>
             <p class="section-subtitle" data-i18n="approvedReviewsSubtitle">شهادات حقيقية من مقتني منتجات زهرة في مصر والعالم</p>
@@ -340,8 +340,8 @@
           </div>
 
           <div class="form-group">
-            <label for="checkoutNotes" class="form-label" data-i18n="fieldCustomLabel">Additional Notes (Optional)</label>
-            <textarea id="checkoutNotes" class="form-textarea" data-i18n-placeholder="fieldCustomPlaceholder" placeholder="Any special requests or customization notes"></textarea>
+            <label for="checkoutNotes" class="form-label" data-i18n="fieldCustomLabel">Order Notes (Optional)</label>
+            <textarea id="checkoutNotes" class="form-textarea" data-i18n-placeholder="fieldCustomPlaceholder" placeholder=""></textarea>
           </div>
 
           <div style="display: flex; gap: 12px; margin-top: 20px;">
@@ -403,11 +403,11 @@
 
   <!-- Scripts -->
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-  <script src="js/data.js?v=3.4"></script>
-  <script src="js/cart.js?v=3.1"></script>
-  <script src="js/app.js?v=3.7"></script>
-  <script src="js/supabase-client.js?v=3.0"></script>
-  <script src="js/reviews.js?v=3.0"></script>
+  <script src="js/data.js?v=4.2"></script>
+  <script src="js/cart.js?v=3.4"></script>
+  <script src="js/app.js?v=4.1"></script>
+  <script src="js/supabase-client.js?v=3.1"></script>
+  <script src="js/reviews.js?v=3.1"></script>
 </body>
 
 </html>
