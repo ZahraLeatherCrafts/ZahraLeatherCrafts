@@ -1691,6 +1691,14 @@ body.admin-app {
 .order-admin-item-info { display:flex; flex-direction:column; gap:4px; min-width:0; }
 .order-admin-item-info strong { color:var(--text-main); font-size:13px; }
 .order-admin-item-info span { color:var(--text-muted); font-size:11px; overflow-wrap:anywhere; }
+.order-admin-item-info .order-admin-item-custom,
+.order-detail-item .order-admin-item-custom { display:inline-block; width:fit-content; max-width:100%; margin-top:2px; padding:5px 9px; border-radius:7px; background:#fdf4e3; border:1px solid rgba(194,132,34,0.35); color:#6e400b; font-size:12px; line-height:1.45; overflow-wrap:anywhere; }
+.order-admin-item-info .order-admin-item-custom b,
+.order-detail-item .order-admin-item-custom b { color:#8f5813; font-weight:700; }
+.order-admin-item-custom-photos { display:flex; flex-wrap:wrap; gap:8px; margin-top:6px; }
+.order-admin-item-custom-thumb { width:56px; height:56px; padding:0; border:1px solid rgba(194,132,34,0.45); border-radius:8px; overflow:hidden; background:#fff; cursor:pointer; transition:transform .15s, border-color .15s; }
+.order-admin-item-custom-thumb:hover { transform:scale(1.04); border-color:var(--primary); }
+.order-admin-item-custom-thumb img { width:100%; height:100%; object-fit:cover; display:block; }
 .order-admin-item-total { color:var(--text-main); font-size:12px; white-space:nowrap; }
 .order-admin-card-custom { border-color:rgba(139,106,74,0.38); }
 .order-type-badge { display:inline-flex; align-items:center; gap:5px; width:fit-content; padding:3px 10px; border-radius:var(--radius-full); font-size:11px; font-weight:700; letter-spacing:0.2px; }
@@ -2372,5 +2380,139 @@ body.admin-app {
   font-size: 11px;
   border-radius: var(--radius-sm);
   cursor: pointer;
+}
+
+/* ── Categories Management List ────────────────────────────── */
+.categories-admin-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.category-admin-card {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 12px 14px;
+  background: var(--bg-surface);
+  border: 1px solid var(--border-light);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-sm);
+}
+
+.category-admin-card.is-hidden {
+  opacity: 0.72;
+  background: #faf6f0;
+}
+
+.category-hidden-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  background: rgba(203, 68, 55, 0.12);
+  color: var(--danger);
+  font-size: 11px;
+  font-weight: 700;
+  padding: 2px 8px;
+  border-radius: var(--radius-full);
+}
+
+.category-admin-order-btns {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  flex-shrink: 0;
+}
+
+.category-admin-order-btns button {
+  width: 28px;
+  height: 24px;
+  border: 1px solid var(--border-subtle);
+  border-radius: 6px;
+  background: #fff;
+  color: var(--primary);
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+  line-height: 1;
+}
+
+.category-admin-order-btns button:disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
+}
+
+.category-order-num {
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--text-muted);
+}
+
+.category-admin-thumb {
+  width: 54px;
+  height: 54px;
+  border-radius: var(--radius-sm);
+  object-fit: cover;
+  border: 1px solid var(--border-light);
+  flex-shrink: 0;
+}
+
+.category-admin-info {
+  flex: 1;
+  min-width: 0;
+}
+
+.category-admin-names {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 4px;
+}
+
+.category-admin-names strong {
+  font-size: 14px;
+  color: var(--text-main);
+}
+
+.category-admin-ar {
+  font-size: 13px;
+  color: var(--text-muted);
+}
+
+.category-admin-meta {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+.category-slug-badge {
+  background: var(--primary-light);
+  color: var(--primary);
+  font-weight: 700;
+  font-size: 11px;
+  padding: 2px 8px;
+  border-radius: var(--radius-full);
+}
+
+.category-admin-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+@media (max-width: 600px) {
+  .category-admin-card {
+    flex-wrap: wrap;
+    gap: 10px;
+  }
+  .category-admin-actions {
+    width: 100%;
+    justify-content: flex-end;
+  }
 }
 
