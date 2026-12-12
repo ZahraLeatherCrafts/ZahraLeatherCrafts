@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <title>Admin Dashboard — Zahra Leather Crafts</title>
-  <link rel="stylesheet" href="css/admin.css?v=5.2" />
+  <link rel="stylesheet" href="css/admin.css?v=5.6" />
   <link rel="icon" type="image/png" href="../assets/icons/logo-transparent.png" />
   <meta name="robots" content="noindex, nofollow" />
 </head>
@@ -53,6 +53,10 @@
       <span>🖼️</span>
       <span>Website Content</span>
     </button>
+    <button type="button" class="admin-nav-btn" data-section="section-categories" onclick="switchDashboardSection('section-categories')">
+      <span>📂</span>
+      <span>Categories</span>
+    </button>
   </nav>
 
   <!-- ── MAIN CONTENT ───────────────────────────────────────────── -->
@@ -99,6 +103,7 @@
         <button class="chip" data-category="wallets" onclick="filterByCategory('wallets')">Wallets</button>
         <button class="chip" data-category="passports" onclick="filterByCategory('passports')">Passports</button>
         <button class="chip" data-category="belts" onclick="filterByCategory('belts')">Belts</button>
+        <button class="chip" data-category="mens" onclick="filterByCategory('mens')">Men's</button>
         <button class="chip" data-category="quran" onclick="filterByCategory('quran')">Quran</button>
         <button class="chip" data-category="accessories" onclick="filterByCategory('accessories')">Accessories</button>
         <button class="chip" data-category="custom" onclick="filterByCategory('custom')">Custom</button>
@@ -156,6 +161,21 @@
           </svg>
           Refresh
         </button>
+        <button type="button" class="btn-add-primary" onclick="openAddReviewModal()">
+          <span class="plus-icon">＋</span>
+          <span class="btn-text">Add Review</span>
+        </button>
+      </div>
+
+      <div style="display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap; background:var(--bg-surface); border:1px solid var(--border-light); border-radius:var(--radius-md); padding:11px 14px; margin-bottom:12px;">
+        <div>
+          <strong style="font-size:13px; color:var(--text-main);">Public Reviews Display</strong>
+          <div id="homepageReviewsStatusText" style="font-size:12px; color:var(--text-muted);">Visible on homepage &amp; Reviews page</div>
+        </div>
+        <label class="toggle-switch toggle-switch-sm" title="Show or hide reviews on the homepage and Reviews page">
+          <input type="checkbox" id="toggleHomepageReviews" checked onchange="toggleHomepageReviewsSection(this.checked)" />
+          <span class="slider"></span>
+        </label>
       </div>
 
       <!-- Review Filter Chips -->
@@ -346,6 +366,41 @@
       </div>
     </section>
 
+    <!-- ══════════════ SECTION 5: CATEGORIES MANAGEMENT ══════════════ -->
+    <section id="section-categories" class="dashboard-section" style="display:none">
+      <div class="search-and-action">
+        <div style="flex:1">
+          <h3 style="margin:0 0 2px; font-size:15px; color:var(--text-main);">📂 Store Categories</h3>
+          <p style="margin:0; font-size:12px; color:var(--text-muted);">Add, remove, or reorder categories shown on the website and in product filters.</p>
+        </div>
+        <button type="button" class="btn-add-primary" onclick="openAddCategoryModal()">
+          <span class="plus-icon">＋</span>
+          <span class="btn-text">Add Category</span>
+        </button>
+      </div>
+
+      <div class="results-header">
+        <span class="results-count" id="categoriesCount">Loading categories…</span>
+        <button type="button" class="btn-reload" onclick="loadCategories()" title="Refresh categories">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <polyline points="23 4 23 10 17 10"></polyline>
+            <polyline points="1 20 1 14 7 14"></polyline>
+            <path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"></path>
+          </svg>
+          Refresh
+        </button>
+      </div>
+
+      <div id="categoriesLoadingState" class="loading-state" style="display:none">
+        <div class="app-spinner"></div>
+        <p>Loading categories…</p>
+      </div>
+
+      <div class="categories-admin-list" id="categoriesListContainer">
+        <!-- Injected by dashboard.js -->
+      </div>
+    </section>
+
   </main>
 
   <!-- ── FLOATING ACTION BUTTON (Mobile Thumb Access) ───────────── -->
@@ -502,6 +557,7 @@
                   <option value="wallets">👛 Wallets</option>
                   <option value="passports">🛂 Passports</option>
                   <option value="belts">🎗️ Belts</option>
+                  <option value="mens">👔 Men's Collection</option>
                   <option value="quran">📖 Quran Covers</option>
                   <option value="accessories">✨ Accessories</option>
                   <option value="custom">🎨 Custom Orders</option>
@@ -583,6 +639,7 @@
                 <button type="button" class="cat-pill" data-cat="wallets" onclick="toggleExtraCategoryPill(this)">👛 Wallets</button>
                 <button type="button" class="cat-pill" data-cat="passports" onclick="toggleExtraCategoryPill(this)">🛂 Passports</button>
                 <button type="button" class="cat-pill" data-cat="belts" onclick="toggleExtraCategoryPill(this)">🎗️ Belts</button>
+                <button type="button" class="cat-pill" data-cat="mens" onclick="toggleExtraCategoryPill(this)">👔 Men's</button>
                 <button type="button" class="cat-pill" data-cat="quran" onclick="toggleExtraCategoryPill(this)">📖 Quran</button>
                 <button type="button" class="cat-pill" data-cat="accessories" onclick="toggleExtraCategoryPill(this)">✨ Accessories</button>
                 <button type="button" class="cat-pill" data-cat="custom" onclick="toggleExtraCategoryPill(this)">🎨 Custom</button>
@@ -680,14 +737,26 @@
             </div>
 
             <!-- Material -->
+            <div class="form-group">
+              <label for="formMaterialPreset">Leather Material Type (Auto-fills EN &amp; AR)</label>
+              <select id="formMaterialPreset" onchange="onMaterialPresetChange(this.value)">
+                <option value="tanned_cowhide">جلد بقري مدبوغ طبيعي ١٠٠٪ — 100% Genuine Tanned Cowhide Leather (Default)</option>
+                <option value="veg_dyed_cowhide">جلد بقري نباتي مصبوغ طبيعي ١٠٠٪ — 100% Genuine Vegetable-Tanned &amp; Dyed Cowhide Leather</option>
+                <option value="goatskin">جلد ماعز طبيعي ١٠٠٪ — 100% Genuine Goatskin Leather</option>
+                <option value="veg_dyed_calfskin">جلد لباني نباتي مصبوغ طبيعي ١٠٠٪ — 100% Genuine Vegetable-Tanned &amp; Dyed Calfskin Leather</option>
+                <option value="croco_cowhide">جلد بقري طبع تمساح طبيعي ١٠٠٪ — 100% Genuine Crocodile-Embossed Cowhide Leather</option>
+                <option value="custom">Custom / Manual entry…</option>
+              </select>
+              <small>Choosing an option automatically updates both English and Arabic material fields.</small>
+            </div>
             <div class="form-row-2">
               <div class="form-group">
                 <label for="formMaterialEn">Material (EN)</label>
-                <input type="text" id="formMaterialEn" placeholder="100% Full-Grain Cowhide" />
+                <input type="text" id="formMaterialEn" placeholder="100% Genuine Tanned Cowhide Leather" oninput="syncMaterialPresetFromInputs()" />
               </div>
               <div class="form-group">
                 <label for="formMaterialAr">نوع الجلد (AR)</label>
-                <input type="text" id="formMaterialAr" dir="rtl" placeholder="جلد بقري طبيعي ١٠٠٪" />
+                <input type="text" id="formMaterialAr" dir="rtl" placeholder="جلد بقري مدبوغ طبيعي ١٠٠٪" oninput="syncMaterialPresetFromInputs()" />
               </div>
             </div>
 
@@ -787,6 +856,162 @@
     </div>
   </div>
 
+  <!-- ── ADD / EDIT CATEGORY MODAL ──────────────────────────────── -->
+  <div class="modal-backdrop" id="categoryModal" role="dialog" aria-modal="true" aria-labelledby="catModalTitle" onclick="if(event.target===this)closeCategoryModal()">
+    <div class="modal-sheet" style="max-width: 520px; height: auto; max-height: 90vh;">
+      <div class="modal-header">
+        <button type="button" class="btn-modal-close" onclick="closeCategoryModal()" aria-label="Close modal">✕</button>
+        <div class="modal-title-wrap">
+          <h2 id="catModalTitle">Add Category</h2>
+          <span class="modal-subtitle">Storefront &amp; product filter category</span>
+        </div>
+        <button type="submit" form="categoryForm" class="btn-modal-save-header">Save</button>
+      </div>
+      <div class="modal-body" style="padding: 20px;">
+        <form id="categoryForm" onsubmit="saveCategoryForm(event)">
+          <input type="hidden" id="catFormOriginalId" value="" />
+          <div class="form-row-2">
+            <div class="form-group">
+              <label for="catNameEn">English Name <span class="required">*</span></label>
+              <input type="text" id="catNameEn" placeholder="e.g. Men's Collection" required oninput="onCategoryNameEnInput()" />
+            </div>
+            <div class="form-group">
+              <label for="catNameAr">Arabic Name <span class="required">*</span></label>
+              <input type="text" id="catNameAr" placeholder="مثال: تشكيلة رجالي" dir="rtl" required />
+            </div>
+          </div>
+
+          <div class="form-row-2">
+            <div class="form-group">
+              <label for="catIdInput">Category ID / Slug <span class="required">*</span></label>
+              <input type="text" id="catIdInput" placeholder="e.g. mens" pattern="[a-z0-9\-_]+" required />
+              <small>Lowercase letters, numbers, or hyphens only</small>
+            </div>
+            <div class="form-group">
+              <label for="catSortOrder">Display Order</label>
+              <input type="number" id="catSortOrder" value="80" min="0" step="1" />
+              <small>Lower numbers appear first</small>
+            </div>
+          </div>
+
+          <div class="form-group">
+            <label for="catDescEn">English Description</label>
+            <textarea id="catDescEn" rows="2" placeholder="Short description shown on the homepage card"></textarea>
+          </div>
+          <div class="form-group">
+            <label for="catDescAr">Arabic Description</label>
+            <textarea id="catDescAr" rows="2" dir="rtl" placeholder="وصف مختصر يظهر على بطاقة الفئة"></textarea>
+          </div>
+          <div class="form-group">
+            <label for="catImageUrl">Category Photo URL</label>
+            <input type="text" id="catImageUrl" placeholder="assets/images/placeholder-category-wallets.jpg" />
+            <div style="display:flex; align-items:center; gap:8px; margin-top:8px;">
+              <label class="btn-upload-photo" style="margin:0; padding:7px 12px; font-size:12px; cursor:pointer;">
+                <input type="file" id="catImageFileInput" accept="image/*" style="display:none" onchange="handleCategoryPhotoUpload(this)" />
+                <span>📷 Upload Photo</span>
+              </label>
+              <small id="catImageUploadStatus" style="color:var(--text-muted);"></small>
+            </div>
+          </div>
+          <div class="form-group" style="margin-top: 8px;">
+            <label style="display:flex; align-items:center; gap:8px; cursor:pointer; font-weight:600; font-size:13px;">
+              <input type="checkbox" id="catIsVisible" checked style="width:16px; height:16px; accent-color:var(--primary);" />
+              <span>Visible on website (uncheck to hide category &amp; its products)</span>
+            </label>
+          </div>
+          <div class="modal-footer" style="padding: 12px 0 0; margin-top: 12px;">
+            <button type="button" class="btn-modal-cancel" onclick="closeCategoryModal()">Cancel</button>
+            <button type="submit" class="btn-modal-save" id="saveCategoryBtn">Save Category</button>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <!-- ── ADD / EDIT REVIEW MODAL ────────────────────────────────── -->
+  <div class="modal-backdrop" id="reviewModal" role="dialog" aria-modal="true" aria-labelledby="reviewModalTitle" onclick="if(event.target===this)closeReviewModal()">
+    <div class="modal-sheet" style="max-width: 520px; height: auto; max-height: 90vh;">
+      <div class="modal-header">
+        <button type="button" class="btn-modal-close" onclick="closeReviewModal()" aria-label="Close modal">✕</button>
+        <div class="modal-title-wrap">
+          <h2 id="reviewModalTitle">Add Customer Review</h2>
+          <span class="modal-subtitle">Displayed on homepage &amp; reviews page when approved</span>
+        </div>
+        <button type="submit" form="reviewForm" class="btn-modal-save-header">Save</button>
+      </div>
+      <div class="modal-body" style="padding: 20px;">
+        <form id="reviewForm" onsubmit="saveReviewForm(event)">
+          <input type="hidden" id="reviewFormId" value="" />
+          <div class="form-row-2">
+            <div class="form-group">
+              <label for="reviewCustomerName">Customer Name <span class="required">*</span></label>
+              <input type="text" id="reviewCustomerName" placeholder="e.g. Nadia El-Sherif" required />
+            </div>
+            <div class="form-group">
+              <label for="reviewLocation">City / Location</label>
+              <input type="text" id="reviewLocation" placeholder="e.g. Cairo / القاهرة" />
+            </div>
+          </div>
+
+          <div class="form-row-2">
+            <div class="form-group">
+              <label for="reviewRating">Rating</label>
+              <select id="reviewRating">
+                <option value="5">★★★★★ (5 Stars)</option>
+                <option value="4">★★★★☆ (4 Stars)</option>
+                <option value="3">★★★☆☆ (3 Stars)</option>
+                <option value="2">★★☆☆☆ (2 Stars)</option>
+                <option value="1">★☆☆☆☆ (1 Star)</option>
+              </select>
+            </div>
+            <div class="form-group">
+              <label for="reviewStatus">Status</label>
+              <select id="reviewStatus">
+                <option value="approved">🟢 Approved</option>
+                <option value="pending">🟡 Pending</option>
+                <option value="rejected">🔴 Rejected</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="form-group">
+            <label for="reviewDisplayOrder">Display Order (1 = first on homepage)</label>
+            <input type="number" id="reviewDisplayOrder" value="10" min="1" max="999" />
+          </div>
+
+          <div class="form-group">
+            <label for="reviewComment">Review Comment <span class="required">*</span></label>
+            <textarea id="reviewComment" rows="3" placeholder="Write the customer's review…" required></textarea>
+          </div>
+
+          <div class="form-group">
+            <label for="reviewImageUrl">Review Photo URL (Optional)</label>
+            <input type="text" id="reviewImageUrl" placeholder="https://..." />
+            <div style="display:flex; align-items:center; gap:8px; margin-top:8px; flex-wrap:wrap;">
+              <label class="btn-upload-photo" style="margin:0; padding:7px 12px; font-size:12px; cursor:pointer;">
+                <input type="file" id="reviewImageFileInput" accept="image/*" style="display:none" onchange="handleReviewPhotoUpload(this)" />
+                <span>📷 Upload Photo</span>
+              </label>
+              <small id="reviewImageUploadStatus" style="color:var(--text-muted);"></small>
+            </div>
+          </div>
+
+          <div class="form-group" style="margin-top: 8px;">
+            <label style="display:flex; align-items:center; gap:8px; cursor:pointer; font-weight:600; font-size:13px;">
+              <input type="checkbox" id="reviewShowImage" checked style="width:16px; height:16px; accent-color:var(--primary);" />
+              <span>Show review photo publicly</span>
+            </label>
+          </div>
+
+          <div class="modal-footer" style="padding: 12px 0 0; margin-top: 12px;">
+            <button type="button" class="btn-modal-cancel" onclick="closeReviewModal()">Cancel</button>
+            <button type="submit" class="btn-modal-save" id="saveReviewBtn">Save Review</button>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+
   <!-- ── TOAST NOTIFICATIONS ────────────────────────────────────── -->
   <div class="toast-container" id="toastContainer"></div>
 
@@ -794,7 +1019,7 @@
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="js/config.js?v=2.4"></script>
   <script src="js/auth.js?v=2.4"></script>
-  <script src="js/dashboard.js?v=5.7"></script>
+  <script src="js/dashboard.js?v=6.5"></script>
 
 </body>
 </html>
