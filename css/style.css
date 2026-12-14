@@ -3,8 +3,6 @@
    Alexandria, Egypt | Handmade Artisanal Leather Goods
    ========================================================================== */
 
-@import url('https://fonts.googleapis.com/css2?family=Cairo:wght@400;500;600;700;800&family=Outfit:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&family=Tajawal:wght@400;500;700;800&display=swap');
-
 :root {
   /* Core Leather Palette — Elevated for Luxury Contrast & Warmth */
   --leather-espresso: #1A120B;
@@ -441,8 +439,6 @@ img {
   object-position: center;
   opacity: 0.42;
   filter: saturate(1.1) brightness(0.85);
-  transform: scale(1.02);
-  transition: transform 10s ease;
 }
 
 .hero-overlay {
@@ -857,6 +853,7 @@ img {
   position: relative;
   border-radius: var(--radius-md);
   overflow: hidden;
+  isolation: isolate;
   background-color: var(--bg-surface);
   box-shadow: var(--shadow-sm);
   border: 1px solid var(--border-subtle);
@@ -879,12 +876,8 @@ img {
   inset: 0;
   width: 100%;
   height: 100%;
+  display: block;
   object-fit: cover;
-  transition: transform 0.6s cubic-bezier(0.2, 0.8, 0.2, 1);
-}
-
-.category-card:hover .category-card-image {
-  transform: scale(1.08);
 }
 
 .category-card-overlay {
@@ -968,7 +961,6 @@ img {
   flex-direction: column;
   transition: transform var(--transition-smooth), box-shadow var(--transition-smooth), border-color var(--transition-fast);
   position: relative;
-  will-change: transform;
 }
 
 .product-card:hover {
@@ -988,6 +980,7 @@ img {
   aspect-ratio: 1 / 1;
   background-color: var(--bg-sand);
   overflow: hidden;
+  isolation: isolate;
   cursor: pointer;
   text-decoration: none;
 }
@@ -995,12 +988,23 @@ img {
 .product-image-wrap img {
   width: 100%;
   height: 100%;
+  display: block;
   object-fit: cover;
-  transition: transform 0.6s cubic-bezier(0.16, 1, 0.3, 1);
 }
 
-.product-card:hover .product-image-wrap img {
-  transform: scale(1.04);
+.product-cover-track {
+  display: flex;
+  width: 100%;
+  height: 100%;
+  direction: ltr;
+  transition: transform 0.55s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.product-cover-slide {
+  flex: 0 0 100%;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
 }
 
 .product-badge-float {
@@ -1701,6 +1705,7 @@ img {
 .product-main-image img {
   width: 100%;
   height: 100%;
+  display: block;
   object-fit: cover;
   transition: opacity var(--transition-fast);
 }
@@ -1726,6 +1731,7 @@ img {
 .thumb-item img {
   width: 100%;
   height: 100%;
+  display: block;
   object-fit: cover;
 }
 
@@ -3160,11 +3166,6 @@ img {
 
   .product-card:hover,
   .category-card:hover {
-    transform: none;
-  }
-
-  .product-card:hover .product-image-wrap img,
-  .category-card:hover .category-card-image {
     transform: none;
   }
 }
