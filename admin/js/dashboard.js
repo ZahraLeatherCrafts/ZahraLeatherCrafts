@@ -13,7 +13,102 @@ let colorVariantNames = [];
 let colorVariantEntries = [];
 let photoColorAssignments = {};
 let colorVariantMains = {};
+let currentCoverPhotos = [];
+let currentProductResponsiveImages = {};
+let currentCategoryResponsiveImages = {};
 let isCustomIdEnabled = false;
+
+async function createResponsiveVariantsFromFile(file, widths = [400, 800, 1200], quality = 0.88) {
+  if (!file || !file.type || !file.type.startsWith('image/')) return null;
+  const objUrl = URL.createObjectURL(file);
+  try {
+    const img = await new Promise((resolve, reject) => {
+      const el = new Image();
+      el.onload = () => resolve(el);
+      el.onerror = reject;
+      el.src = objUrl;
+    });
+    const natW = img.naturalWidth;
+    const natH = img.naturalHeight;
+    if (!natW || !natH) return null;
+
+    const srcCanvas = document.createElement('canvas');
+    srcCanvas.width = natW;
+    srcCanvas.height = natH;
+    const sctx = srcCanvas.getContext('2d');
+    if (!sctx) return null;
+    sctx.drawImage(img, 0, 0, natW, natH);
+    const src = sctx.getImageData(0, 0, natW, natH).data;
+    const aspect = natH / natW;
+
+    const variants = {};
+    for (const targetWidth of widths) {
+      if (natW <= targetWidth + 40) continue;
+      const dw = targetWidth;
+      const dh = Math.max(1, Math.round(dw * aspect));
+      const dstCanvas = document.createElement('canvas');
+      dstCanvas.width = dw;
+      dstCanvas.height = dh;
+      const dctx = dstCanvas.getContext('2d');
+      if (!dctx) continue;
+      const out = dctx.createImageData(dw, dh);
+      const dst = out.data;
+      const scaleX = natW / dw;
+      const scaleY = natH / dh;
+      for (let dy = 0; dy < dh; dy++) {
+        const sy0 = dy * scaleY;
+        const sy1 = (dy + 1) * scaleY;
+        const iy0 = Math.floor(sy0);
+        const iy1 = Math.min(natH - 1, Math.floor(sy1));
+        for (let dx = 0; dx < dw; dx++) {
+          const sx0 = dx * scaleX;
+          const sx1 = (dx + 1) * scaleX;
+          const ix0 = Math.floor(sx0);
+          const ix1 = Math.min(natW - 1, Math.floor(sx1));
+          let r = 0, g = 0, b = 0, a = 0, wSum = 0;
+          for (let sy = iy0; sy <= iy1; sy++) {
+            const wy = (sy + 1 < sy1 ? sy + 1 : sy1) - (sy > sy0 ? sy : sy0);
+            if (wy <= 0) continue;
+            const rowOff = sy * natW;
+            for (let sx = ix0; sx <= ix1; sx++) {
+              const wx = (sx + 1 < sx1 ? sx + 1 : sx1) - (sx > sx0 ? sx : sx0);
+              if (wx <= 0) continue;
+              const wt = wx * wy;
+              const idx = (rowOff + sx) * 4;
+              r += src[idx] * wt;
+              g += src[idx + 1] * wt;
+              b += src[idx + 2] * wt;
+              a += src[idx + 3] * wt;
+              wSum += wt;
+            }
+          }
+          const oidx = (dy * dw + dx) * 4;
+          dst[oidx] = r / wSum;
+          dst[oidx + 1] = g / wSum;
+          dst[oidx + 2] = b / wSum;
+          dst[oidx + 3] = a / wSum;
+        }
+      }
+      dctx.putImageData(out, 0, 0);
+
+      const blob = await new Promise(resolve => {
+        dstCanvas.toBlob(b => {
+          if (b) resolve(b);
+          else dstCanvas.toBlob(resolve, 'image/jpeg', quality);
+        }, 'image/webp', quality);
+      });
+      if (blob) {
+        const ext = blob.type === 'image/webp' ? 'webp' : 'jpg';
+        variants[`w${targetWidth}`] = { blob, ext };
+      }
+    }
+    return { origW: natW, origH: natH, variants };
+  } catch (e) {
+    return null;
+  } finally {
+    URL.revokeObjectURL(objUrl);
+  }
+}
 
 const MATERIAL_PRESETS = {
   tanned_cowhide: {
@@ -539,6 +634,8 @@ function openAddModal() {
   colorVariantEntries = [];
   photoColorAssignments = {};
   colorVariantMains = {};
+  currentCoverPhotos = [];
+  currentProductResponsiveImages = {};
   isCustomIdEnabled = false;
 
   document.getElementById('modalTitle').textContent = 'Add New Product';
@@ -640,6 +737,14 @@ function openEditModal(productId) {
     if (coverColorIndex > 0) colorVariantEntries.unshift(colorVariantEntries.splice(coverColorIndex, 1)[0]);
   }
   currentPhotos = buildColorGroupedPhotoOrder();
+  const savedCoverList = Array.isArray(product.cover_photos) ? product.cover_photos : (Array.isArray(product.coverPhotos) ? product.coverPhotos : []);
+  currentCoverPhotos = savedCoverList.filter(url => url && currentPhotos.includes(url));
+  if (currentPhotos[0] && currentCoverPhotos.length > 1 && currentCoverPhotos[0] !== currentPhotos[0]) {
+    currentCoverPhotos = [currentPhotos[0]].concat(currentCoverPhotos.filter(u => u !== currentPhotos[0]));
+  }
+  currentProductResponsiveImages = (product.responsive_images && typeof product.responsive_images === 'object')
+    ? { ...product.responsive_images }
+    : {};
   document.getElementById('formHasColorVariants').checked = colorVariantNames.length > 0;
   document.getElementById('colorVariantsOptions').hidden = colorVariantNames.length === 0;
   renderColorVariantsList();
@@ -823,6 +928,9 @@ function moveColorVariant(index, direction) {
   colorVariantEntries.splice(target, 0, moved);
   colorVariantNames = colorVariantEntries.map(entry => entry.name);
   currentPhotos = buildColorGroupedPhotoOrder();
+  currentProductResponsiveImages = (product.responsive_images && typeof product.responsive_images === 'object')
+    ? { ...product.responsive_images }
+    : {};
   renderColorVariantsList();
   renderPhotosGrid();
 }
@@ -847,6 +955,9 @@ function removeColorVariant(index) {
   colorVariantNames = colorVariantEntries.map(entry => entry.name);
   delete colorVariantMains[removed?.name];
   currentPhotos = buildColorGroupedPhotoOrder();
+  currentProductResponsiveImages = (product.responsive_images && typeof product.responsive_images === 'object')
+    ? { ...product.responsive_images }
+    : {};
   renderColorVariantsList();
   renderPhotosGrid();
 }
@@ -867,6 +978,9 @@ function setPhotoColor(index, color) {
   }
   else delete photoColorAssignments[url];
   currentPhotos = buildColorGroupedPhotoOrder();
+  currentProductResponsiveImages = (product.responsive_images && typeof product.responsive_images === 'object')
+    ? { ...product.responsive_images }
+    : {};
   renderPhotosGrid();
 }
 
@@ -880,6 +994,9 @@ function setColorMain(index) {
     currentPhotos.unshift(url);
   }
   currentPhotos = buildColorGroupedPhotoOrder();
+  currentProductResponsiveImages = (product.responsive_images && typeof product.responsive_images === 'object')
+    ? { ...product.responsive_images }
+    : {};
   renderPhotosGrid();
 }
 
@@ -1017,7 +1134,7 @@ async function handlePhotoUpload(event) {
       const { data, error } = await supabaseClient.storage
         .from(STORAGE_BUCKET)
         .upload(cleanFileName, file, {
-          cacheControl: '3600',
+          cacheControl: '31536000',
           upsert: true
         });
 
@@ -1033,6 +1150,25 @@ async function handlePhotoUpload(event) {
       const { data: { publicUrl } } = supabaseClient.storage
         .from(STORAGE_BUCKET)
         .getPublicUrl(cleanFileName);
+
+      const generated = await createResponsiveVariantsFromFile(file, [400, 800, 1200], 0.88);
+      if (generated && generated.variants) {
+        const baseName = cleanFileName.replace(/\.[^.]+$/, '');
+        const entry = { w: generated.origW, h: generated.origH };
+        for (const [sizeKey, varInfo] of Object.entries(generated.variants)) {
+          const variantPath = `${baseName}-${sizeKey}.${varInfo.ext}`;
+          const { error: varErr } = await supabaseClient.storage
+            .from(STORAGE_BUCKET)
+            .upload(variantPath, varInfo.blob, { cacheControl: '31536000', upsert: true, contentType: varInfo.blob.type });
+          if (!varErr) {
+            const { data: varPub } = supabaseClient.storage.from(STORAGE_BUCKET).getPublicUrl(variantPath);
+            if (varPub && varPub.publicUrl) entry[sizeKey] = varPub.publicUrl;
+          }
+        }
+        if (Object.keys(entry).length > 2) {
+          currentProductResponsiveImages[publicUrl] = entry;
+        }
+      }
 
       currentPhotos.push(publicUrl);
     } catch (uploadErr) {
@@ -1068,14 +1204,51 @@ function setMainPhoto(index) {
   const assignedColor = photoColorAssignments[selected];
   if (assignedColor) colorVariantMains[assignedColor] = selected;
   currentPhotos = buildColorGroupedPhotoOrder();
+  if (currentCoverPhotos.length > 1) {
+    currentCoverPhotos = [currentPhotos[0]].concat(currentCoverPhotos.filter(u => u !== currentPhotos[0]));
+  }
   renderPhotosGrid();
   showToast('Set as main cover photo ⭐', 'success');
 }
 
 function removePhoto(index) {
   if (index < 0 || index >= currentPhotos.length) return;
-  currentPhotos.splice(index, 1);
+  const [removed] = currentPhotos.splice(index, 1);
   currentPhotos = buildColorGroupedPhotoOrder();
+  currentCoverPhotos = currentCoverPhotos.filter(u => u !== removed && currentPhotos.includes(u));
+  if (currentCoverPhotos.length === 1) currentCoverPhotos = [];
+  if (currentCoverPhotos.length > 1 && currentPhotos[0] && currentCoverPhotos[0] !== currentPhotos[0]) {
+    currentCoverPhotos = [currentPhotos[0]].concat(currentCoverPhotos.filter(u => u !== currentPhotos[0]));
+  }
+  renderPhotosGrid();
+}
+
+function formatCoverOrdinal(pos) {
+  if (pos === 0) return 'Main';
+  if (pos === 1) return '2nd';
+  if (pos === 2) return '3rd';
+  return (pos + 1) + 'th';
+}
+
+function toggleCoverPhoto(index) {
+  if (index <= 0 || index >= currentPhotos.length) return;
+  const url = currentPhotos[index];
+  const mainUrl = currentPhotos[0];
+  if (!mainUrl) return;
+  if (!currentCoverPhotos.length) {
+    currentCoverPhotos = [mainUrl];
+  } else if (currentCoverPhotos[0] !== mainUrl) {
+    currentCoverPhotos = [mainUrl].concat(currentCoverPhotos.filter(u => u !== mainUrl));
+  }
+  const existingPos = currentCoverPhotos.indexOf(url);
+  if (existingPos > 0) {
+    currentCoverPhotos.splice(existingPos, 1);
+    if (currentCoverPhotos.length <= 1) currentCoverPhotos = [];
+    showToast('Removed from rotating cover photos', 'success');
+  } else {
+    currentCoverPhotos.push(url);
+    showToast(`Added as ${formatCoverOrdinal(currentCoverPhotos.length - 1)} Cover photo`, 'success');
+  }
   renderPhotosGrid();
 }
 
@@ -1089,6 +1262,9 @@ function movePhoto(index, direction) {
   const moved = currentPhotos.splice(index, 1)[0];
   currentPhotos.splice(target, 0, moved);
   currentPhotos = buildColorGroupedPhotoOrder();
+  currentProductResponsiveImages = (product.responsive_images && typeof product.responsive_images === 'object')
+    ? { ...product.responsive_images }
+    : {};
   renderPhotosGrid();
 }
 
@@ -1109,8 +1285,18 @@ function renderPhotosGrid() {
     return;
   }
 
-  grid.innerHTML = currentPhotos.map((url, idx) => {
+  const activeCoverOrder = currentPhotos[0] && currentCoverPhotos.length > 1
+    ? [currentPhotos[0]].concat(currentCoverPhotos.filter(u => u !== currentPhotos[0] && currentPhotos.includes(u)))
+    : [];
+  const bannerHtml = activeCoverOrder.length > 1
+    ? `<div class="cover-slideshow-banner">🔄 <strong>Cover Slideshow Active:</strong> ${activeCoverOrder.length} cover photos (${activeCoverOrder.map((_, i) => formatCoverOrdinal(i)).join(' → ')}) — swipes every 3s on product cards</div>`
+    : '';
+
+  grid.innerHTML = bannerHtml + currentPhotos.map((url, idx) => {
     const isMain = idx === 0;
+    const coverIdx = activeCoverOrder.indexOf(url);
+    const isSecondaryCover = coverIdx > 0;
+    const nextCoverLabel = formatCoverOrdinal(Math.max(1, activeCoverOrder.length));
     const resolved = resolveImageUrl(url);
     const color = photoColorAssignments[url] || '';
     const effectiveColorMain = color && (colorVariantMains[color] || currentPhotos.find(photo => photoColorAssignments[photo] === color));
@@ -1128,7 +1314,7 @@ function renderPhotosGrid() {
             class="photo-card-img"
             onerror="this.onerror=null; this.src='data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 width=%22100%22 height=%22100%22 viewBox=%220 0 100 100%22><rect width=%22100%22 height=%22100%22 fill=%22%23f3ece4%22/><text x=%2250%25%22 y=%2255%25%22 font-size=%2228%22 text-anchor=%22middle%22 dominant-baseline=%22middle%22>📷</text></svg>'"
           />
-          ${isMain ? '<span class="badge-main-photo">★ Main Photo</span>' : ''}
+          ${isMain ? '<span class="badge-main-photo">★ Main Cover</span>' : (isSecondaryCover ? `<span class="badge-secondary-cover">▶ ${formatCoverOrdinal(coverIdx)} Cover</span>` : '')}
           <button type="button" class="btn-remove-photo" onclick="removePhoto(${idx})" title="Remove photo" aria-label="Remove photo">✕</button>
         </div>
 
@@ -1137,7 +1323,7 @@ function renderPhotosGrid() {
             <button type="button" onclick="movePhoto(${idx}, -1)" ${!canMoveUp ? 'disabled' : ''} title="Move photo up within this color" aria-label="Move photo up">↑</button>
             <button type="button" onclick="movePhoto(${idx}, 1)" ${!canMoveDown ? 'disabled' : ''} title="Move photo down within this color" aria-label="Move photo down">↓</button>
           </div>
-          ${!isMain ? `<button type="button" class="btn-make-main" onclick="setMainPhoto(${idx})">Set as Main</button>` : '<span class="main-label-text">Cover Image</span>'}
+          ${!isMain ? `<button type="button" class="btn-make-main" onclick="setMainPhoto(${idx})">Set as Main</button><button type="button" class="btn-toggle-cover ${isSecondaryCover ? 'active' : ''}" onclick="toggleCoverPhoto(${idx})">${isSecondaryCover ? `✓ ${formatCoverOrdinal(coverIdx)} Cover` : `+ ${nextCoverLabel} Cover`}</button>` : '<span class="main-label-text">Main Cover (#1)</span>'}
           ${document.getElementById('formHasColorVariants')?.checked && colorVariantNames.length ? `<select class="photo-color-select" onchange="setPhotoColor(${idx}, this.value)" aria-label="Photo color"><option value="">Choose color</option>${colorVariantEntries.map(entry => `<option value="${escapeHtml(entry.name)}" ${photoColorAssignments[url] === entry.name ? 'selected' : ''}>${escapeHtml(entry.name)}</option>`).join('')}</select>${photoColorAssignments[url] ? `<button type="button" class="btn-make-color-main" onclick="setColorMain(${idx})">${colorVariantMains[photoColorAssignments[url]] === url ? 'Main for this color' : 'Set as color main'}</button>` : ''}` : ''}
         </div>
       </div>
@@ -1209,6 +1395,9 @@ async function handleFormSubmit(e) {
     const orderedPhotos = hasColorVariants ? buildColorGroupedPhotoOrder() : currentPhotos.slice();
     const mainImage = orderedPhotos.length > 0 ? orderedPhotos[0] : '';
     const gallery = orderedPhotos.length > 1 ? orderedPhotos.slice(1) : [];
+    const cover_photos = (mainImage && currentCoverPhotos.length > 1)
+      ? [mainImage].concat(currentCoverPhotos.filter(u => u !== mainImage && orderedPhotos.includes(u)))
+      : [];
 
     // Descriptions & dimensions & material (tags and custom notes removed!)
     const description_en = document.getElementById('formDescEn').value.trim();
@@ -1246,6 +1435,8 @@ async function handleFormSubmit(e) {
       color_variants,
       image: mainImage,
       gallery,
+      cover_photos,
+      responsive_images: currentProductResponsiveImages,
       description_en,
       description_ar,
       dimensions_en,
@@ -1272,13 +1463,15 @@ async function handleFormSubmit(e) {
 
     if (error) {
       // Check if error is due to missing columns in DB
-      if (error.message.includes('old_price') || error.message.includes('is_visible') || error.message.includes('show_discount_badge') || error.message.includes('is_out_of_stock') || error.message.includes('color_variants')) {
+      if (error.message.includes('old_price') || error.message.includes('is_visible') || error.message.includes('show_discount_badge') || error.message.includes('is_out_of_stock') || error.message.includes('color_variants') || error.message.includes('responsive_images') || error.message.includes('cover_photos')) {
         // Fallback: remove those columns and save, while notifying user to run SQL
         delete payload.old_price;
         delete payload.is_visible;
         delete payload.show_discount_badge;
         delete payload.is_out_of_stock;
         delete payload.color_variants;
+        delete payload.responsive_images;
+        delete payload.cover_photos;
         
         let retryError;
         if (editingProductId) {
@@ -3295,13 +3488,13 @@ async function saveContentImage(id) {
     let uploadBucket = 'site-images';
     let { data, error } = await supabaseClient.storage
       .from(uploadBucket)
-      .upload(cleanFileName, file, { cacheControl: '3600', upsert: true });
+      .upload(cleanFileName, file, { cacheControl: '31536000', upsert: true });
 
     if (error && (error.message.includes('not found') || error.message.includes('NoSuchBucket') || error.statusCode === '404')) {
       uploadBucket = STORAGE_BUCKET; // fallback to product-images
       ({ data, error } = await supabaseClient.storage
         .from(uploadBucket)
-        .upload(cleanFileName, file, { cacheControl: '3600', upsert: true }));
+        .upload(cleanFileName, file, { cacheControl: '31536000', upsert: true }));
     }
 
     if (error) {
@@ -3566,6 +3759,7 @@ function openAddCategoryModal() {
   document.getElementById('catDescEn').value = '';
   document.getElementById('catDescAr').value = '';
   document.getElementById('catImageUrl').value = 'assets/images/placeholder-category-bags.jpg';
+  currentCategoryResponsiveImages = {};
   const visCheck = document.getElementById('catIsVisible');
   if (visCheck) visCheck.checked = true;
   const status = document.getElementById('catImageUploadStatus');
@@ -3587,6 +3781,9 @@ function openEditCategoryModal(id) {
   document.getElementById('catDescEn').value = cat.description_en || '';
   document.getElementById('catDescAr').value = cat.description_ar || '';
   document.getElementById('catImageUrl').value = cat.image || '';
+  currentCategoryResponsiveImages = (cat.responsive_images && typeof cat.responsive_images === 'object')
+    ? { ...cat.responsive_images }
+    : {};
   const visCheck = document.getElementById('catIsVisible');
   if (visCheck) visCheck.checked = cat.is_visible !== false;
   const status = document.getElementById('catImageUploadStatus');
@@ -3615,11 +3812,31 @@ async function handleCategoryPhotoUpload(input) {
   try {
     const ext = file.name.split('.').pop() || 'jpg';
     const filePath = `categories/${Date.now()}-${Math.random().toString(36).slice(2, 7)}.${ext}`;
-    const { error: uploadErr } = await supabaseClient.storage.from('site-images').upload(filePath, file, { upsert: true });
+    const { error: uploadErr } = await supabaseClient.storage.from('site-images').upload(filePath, file, { cacheControl: '31536000', upsert: true });
     if (uploadErr) throw uploadErr;
     const { data: pubData } = supabaseClient.storage.from('site-images').getPublicUrl(filePath);
     if (pubData && pubData.publicUrl) {
       document.getElementById('catImageUrl').value = pubData.publicUrl;
+      const generated = await createResponsiveVariantsFromFile(file, [400, 800, 1200], 0.88);
+      if (generated && generated.variants) {
+        const basePath = filePath.replace(/\.[^.]+$/, '');
+        const entry = { w: generated.origW, h: generated.origH };
+        for (const [sizeKey, varInfo] of Object.entries(generated.variants)) {
+          const variantPath = `${basePath}-${sizeKey}.${varInfo.ext}`;
+          const { error: varErr } = await supabaseClient.storage.from('site-images').upload(variantPath, varInfo.blob, {
+            cacheControl: '31536000',
+            upsert: true,
+            contentType: varInfo.blob.type
+          });
+          if (!varErr) {
+            const { data: varPub } = supabaseClient.storage.from('site-images').getPublicUrl(variantPath);
+            if (varPub && varPub.publicUrl) entry[sizeKey] = varPub.publicUrl;
+          }
+        }
+        if (Object.keys(entry).length > 2) {
+          currentCategoryResponsiveImages[pubData.publicUrl] = entry;
+        }
+      }
       if (status) status.textContent = 'Uploaded ✓';
     }
   } catch (err) {
@@ -3657,8 +3874,12 @@ async function saveCategoryForm(e) {
       return;
     }
 
-    const payload = { id, slug: id, name_en, name_ar, description_en, description_ar, image, sort_order, is_visible };
-    const { error } = await supabaseClient.from('categories').upsert(payload, { onConflict: 'id' });
+    const payload = { id, slug: id, name_en, name_ar, description_en, description_ar, image, responsive_images: currentCategoryResponsiveImages, sort_order, is_visible };
+    let { error } = await supabaseClient.from('categories').upsert(payload, { onConflict: 'id' });
+    if (error && error.message && error.message.includes('responsive_images')) {
+      delete payload.responsive_images;
+      ({ error } = await supabaseClient.from('categories').upsert(payload, { onConflict: 'id' }));
+    }
     if (error) throw error;
 
     await supabaseClient.from('website_content').upsert({
