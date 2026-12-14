@@ -355,6 +355,8 @@ WITH CHECK (bucket_id = 'site-images');
 ALTER TABLE public.products ADD COLUMN IF NOT EXISTS show_discount_badge BOOLEAN DEFAULT true;
 ALTER TABLE public.products ADD COLUMN IF NOT EXISTS is_out_of_stock BOOLEAN DEFAULT false;
 ALTER TABLE public.products ADD COLUMN IF NOT EXISTS color_variants JSONB NOT NULL DEFAULT '{}'::jsonb;
+ALTER TABLE public.products ADD COLUMN IF NOT EXISTS responsive_images JSONB NOT NULL DEFAULT '{}'::jsonb;
+ALTER TABLE public.products ADD COLUMN IF NOT EXISTS cover_photos JSONB NOT NULL DEFAULT '[]'::jsonb;
 ALTER TABLE public.products ALTER COLUMN material_en SET DEFAULT '100% Genuine Tanned Cowhide Leather';
 ALTER TABLE public.products ALTER COLUMN material_ar SET DEFAULT 'جلد بقري مدبوغ طبيعي ١٠٠٪';
 
@@ -388,6 +390,7 @@ CREATE TABLE IF NOT EXISTS public.categories (
 );
 
 ALTER TABLE public.categories ADD COLUMN IF NOT EXISTS is_visible BOOLEAN NOT NULL DEFAULT true;
+ALTER TABLE public.categories ADD COLUMN IF NOT EXISTS responsive_images JSONB NOT NULL DEFAULT '{}'::jsonb;
 
 INSERT INTO public.categories (id, slug, name_en, name_ar, description_en, description_ar, image, sort_order)
 VALUES

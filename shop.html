@@ -8,8 +8,11 @@
   <meta name="description"
     content="Browse our complete collection of handmade bags, wallets, belts, and bespoke accessories crafted from full-grain leather in Egypt." />
 
-  <!-- Stylesheets -->
-  <link rel="stylesheet" href="css/style.css?v=5.4" />
+  <!-- Fonts & Stylesheets -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;500;600;700;800&family=Outfit:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&family=Tajawal:wght@400;500;700;800&display=swap" />
+  <link rel="stylesheet" href="css/style.css?v=6.0" />
   <link rel="stylesheet" href="css/rtl.css" />
   <link rel="stylesheet" href="css/responsive.css?v=4.0" />
   <link rel="icon" type="image/png" href="assets/icons/logo-transparent.png" />
@@ -77,7 +80,12 @@
             <span class="lang-switcher-text">العربية</span>
           </button>
 
-          <a href="admin/index.html" class="desktop-admin-link" aria-label="Admin dashboard" title="Admin dashboard"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3l8 4v5c0 5-3.5 8-8 9-4.5-1-8-4-8-9V7l8-4z"/><path d="M9 12l2 2 4-4"/></svg></a>
+          <a href="admin/index.html" class="desktop-admin-link" aria-label="Admin dashboard"
+            title="Admin dashboard"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+              stroke-width="2">
+              <path d="M12 3l8 4v5c0 5-3.5 8-8 9-4.5-1-8-4-8-9V7l8-4z" />
+              <path d="M9 12l2 2 4-4" />
+            </svg></a>
           <a href="https://wa.me/201014954900" target="_blank" rel="noopener noreferrer" class="header-wa-btn"
             aria-label="Order via WhatsApp">
             <svg width="18" height="18" viewBox="0 0 24 24">
@@ -247,7 +255,11 @@
         <span data-i18n="orderViaWhatsApp">اطلب عبر واتساب</span>
       </a>
     </div>
-    <a class="drawer-admin-link" href="admin/index.html" aria-label="Admin dashboard" title="Admin dashboard"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3l8 4v5c0 5-3.5 8-8 9-4.5-1-8-4-8-9V7l8-4z"/><path d="M9 12l2 2 4-4"/></svg><span>Admin</span></a>
+    <a class="drawer-admin-link" href="admin/index.html" aria-label="Admin dashboard" title="Admin dashboard"><svg
+        width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+        <path d="M12 3l8 4v5c0 5-3.5 8-8 9-4.5-1-8-4-8-9V7l8-4z" />
+        <path d="M9 12l2 2 4-4" />
+      </svg><span>Admin</span></a>
   </aside>
 
   <!-- Live Search Drawer Modal -->
@@ -314,7 +326,8 @@
           </div>
 
           <div class="form-group">
-            <label for="orderCustomNotes" class="form-label" data-i18n="fieldCustomLabel">ملاحظات الطلب (اختياري)</label>
+            <label for="orderCustomNotes" class="form-label" data-i18n="fieldCustomLabel">ملاحظات الطلب
+              (اختياري)</label>
             <textarea id="orderCustomNotes" class="form-textarea" data-i18n-placeholder="fieldCustomPlaceholder"
               placeholder=""></textarea>
           </div>
@@ -407,14 +420,16 @@
               data-i18n-placeholder="fieldPhonePlaceholder" placeholder="e.g. 01012345678" />
           </div>
           <div class="form-group">
-            <label for="checkoutSecondaryPhone" class="form-label" data-i18n="fieldSecondaryPhoneLabel">Secondary Phone Number *</label>
+            <label for="checkoutSecondaryPhone" class="form-label" data-i18n="fieldSecondaryPhoneLabel">Secondary Phone
+              Number *</label>
             <input type="tel" id="checkoutSecondaryPhone" class="form-input" required
               data-i18n-placeholder="fieldSecondaryPhonePlaceholder" placeholder="e.g. 01012345678" />
           </div>
           <div class="form-group">
             <label for="checkoutCity" class="form-label" data-i18n="fieldCityLabel">City *</label>
             <input type="text" id="checkoutCity" class="form-input" required
-              data-i18n-placeholder="fieldCityPlaceholder" placeholder="e.g. Alexandria" autocomplete="address-level2" />
+              data-i18n-placeholder="fieldCityPlaceholder" placeholder="e.g. Alexandria"
+              autocomplete="address-level2" />
           </div>
           <div class="form-group">
             <label for="checkoutAddress" class="form-label" data-i18n="fieldAddressLabel">Full Shipping Address
@@ -456,9 +471,9 @@
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="js/data.js?v=4.2"></script>
   <script src="js/cart.js?v=3.4"></script>
-  <script src="js/app.js?v=4.1"></script>
-  <script src="js/supabase-client.js?v=3.1"></script>
-  <script src="js/shop.js?v=3.0"></script>
+  <script src="js/app.js?v=5.2"></script>
+  <script src="js/supabase-client.js?v=3.6"></script>
+  <script src="js/shop.js?v=3.1"></script>
 </body>
 
 </html>

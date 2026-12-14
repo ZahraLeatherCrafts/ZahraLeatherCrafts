@@ -8,8 +8,11 @@
   <meta name="description"
     content="Zahra Leather Crafts in Alexandria, Egypt — Handcrafted bags, wallets, passport holders, belts, and bespoke leather goods with custom name and calligraphy engravings." />
 
-  <!-- Stylesheets -->
-  <link rel="stylesheet" href="css/style.css?v=5.4" />
+  <!-- Fonts & Stylesheets -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;500;600;700;800&family=Outfit:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&family=Tajawal:wght@400;500;700;800&display=swap" />
+  <link rel="stylesheet" href="css/style.css?v=6.0" />
   <link rel="stylesheet" href="css/rtl.css" />
   <link rel="stylesheet" href="css/responsive.css?v=4.3" />
   <link rel="icon" type="image/png" href="assets/icons/logo-transparent.png" />
@@ -99,7 +102,7 @@
   <!-- Full-Width Hero Banner Section -->
   <section class="hero-section" aria-label="Hero Banner">
     <img src="assets/images/placeholder-hero.jpg" alt="Zahra Artisanal Leather Workshop in Alexandria"
-      class="hero-background-image" />
+      class="hero-background-image" fetchpriority="high" decoding="async" />
     <div class="hero-overlay"></div>
     <div class="container">
       <div class="hero-content hero-content--centered">
@@ -164,7 +167,7 @@
         <!-- Bags -->
         <a href="shop.html?cat=bags" class="category-card">
           <img src="assets/images/placeholder-category-bags.jpg" alt="Leather Crossbody & Handbags"
-            class="category-card-image" />
+            class="category-card-image" width="1024" height="896" decoding="async" fetchpriority="high" />
           <div class="category-card-overlay"></div>
           <div class="category-card-content">
             <h3 class="category-card-title" data-i18n="navBags">حقائب وكروس</h3>
@@ -175,7 +178,7 @@
         <!-- Wallets -->
         <a href="shop.html?cat=wallets" class="category-card">
           <img src="assets/images/placeholder-category-wallets.jpg" alt="Handmade Leather Wallets & Cardholders"
-            class="category-card-image" />
+            class="category-card-image" width="1024" height="896" decoding="async" fetchpriority="high" />
           <div class="category-card-overlay"></div>
           <div class="category-card-content">
             <h3 class="category-card-title" data-i18n="navWallets">محافظ وحوامل بطاقات</h3>
@@ -186,7 +189,7 @@
         <!-- Passports -->
         <a href="shop.html?cat=passports" class="category-card">
           <img src="assets/images/placeholder-category-passports.jpg" alt="Calligraphy Leather Passport Holders"
-            class="category-card-image" />
+            class="category-card-image" width="1024" height="896" decoding="async" fetchpriority="high" />
           <div class="category-card-overlay"></div>
           <div class="category-card-content">
             <h3 class="category-card-title" data-i18n="navPassports">أغلفة جوازات السفر</h3>
@@ -197,7 +200,7 @@
         <!-- Belts -->
         <a href="shop.html?cat=belts" class="category-card">
           <img src="assets/images/placeholder-category-belts.jpg" alt="Classic Full Grain Leather Belts"
-            class="category-card-image" />
+            class="category-card-image" width="1024" height="896" decoding="async" fetchpriority="high" />
           <div class="category-card-overlay"></div>
           <div class="category-card-content">
             <h3 class="category-card-title" data-i18n="navBelts">أحزمة جلد طبيعي</h3>
@@ -208,7 +211,7 @@
         <!-- Men's Collection -->
         <a href="shop.html?cat=mens" class="category-card">
           <img src="assets/images/placeholder-category-wallets.jpg" alt="Men's Leather Collection"
-            class="category-card-image" />
+            class="category-card-image" width="1024" height="896" decoding="async" loading="lazy" />
           <div class="category-card-overlay"></div>
           <div class="category-card-content">
             <h3 class="category-card-title" data-i18n="navMens">تشكيلة رجالي</h3>
@@ -219,7 +222,7 @@
         <!-- Quran Covers -->
         <a href="shop.html?cat=quran" class="category-card">
           <img src="assets/images/placeholder-category-quran.jpg" alt="Embossed Leather Quran Covers"
-            class="category-card-image" />
+            class="category-card-image" width="1024" height="896" decoding="async" loading="lazy" />
           <div class="category-card-overlay"></div>
           <div class="category-card-content">
             <h3 class="category-card-title" data-i18n="navQuran">أغلفة المصحف الشريف</h3>
@@ -230,7 +233,7 @@
         <!-- Custom Orders -->
         <a href="shop.html?cat=custom" class="category-card">
           <img src="assets/images/placeholder-category-custom.jpg" alt="Personalized Custom Leather Orders"
-            class="category-card-image" />
+            class="category-card-image" width="1024" height="896" decoding="async" loading="lazy" />
           <div class="category-card-overlay"></div>
           <div class="category-card-content">
             <h3 class="category-card-title" data-i18n="navCustom">تفصيل وتطريز خاص</h3>
@@ -884,8 +887,8 @@
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="js/data.js?v=4.2"></script>
   <script src="js/cart.js?v=3.4"></script>
-  <script src="js/app.js?v=4.1"></script>
-  <script src="js/supabase-client.js?v=3.1"></script>
+  <script src="js/app.js?v=5.2"></script>
+  <script src="js/supabase-client.js?v=3.6"></script>
   <script src="js/reviews.js?v=3.1"></script>
   <script>
     // Populate Home Featured Grid
@@ -898,7 +901,7 @@
           (p.is_visible !== false && p.isVisible !== false) &&
           (p.is_featured === true || p.isFeatured === true)
         );
-        grid.innerHTML = featured.map(p => window.ZahraApp.createProductCardHTML(p, lang)).join('');
+        grid.innerHTML = featured.map((p, idx) => window.ZahraApp.createProductCardHTML(p, lang, idx)).join('');
         window.ZahraApp.attachQuickOrderListeners();
       }
       renderHomeFeatured();
@@ -962,12 +965,16 @@
           if (!Array.isArray(window.CATEGORIES) || !window.CATEGORIES.length) return;
           const lang = (window.ZahraApp && window.ZahraApp.currentLang) || 'en';
           const esc = s => String(s || '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-          track.innerHTML = window.CATEGORIES.map(function (cat) {
+          track.innerHTML = window.CATEGORIES.map(function (cat, idx) {
             const title = lang === 'ar' ? (cat.name_ar || cat.name_en) : (cat.name_en || cat.name_ar);
             const desc = lang === 'ar' ? (cat.description_ar || cat.description_en || '') : (cat.description_en || cat.description_ar || '');
             const img = cat.image || 'assets/images/placeholder-category-bags.jpg';
+            const loadAttrs = idx < 4 ? 'loading="eager" fetchpriority="high"' : 'loading="lazy"';
+            const respAttrs = (window.ZahraApp && typeof window.ZahraApp.buildResponsiveImageAttrs === 'function')
+              ? window.ZahraApp.buildResponsiveImageAttrs(img, cat.responsive_images, '(max-width: 640px) 94vw, 320px')
+              : ' sizes="(max-width: 640px) 94vw, 320px"';
             return `<a href="shop.html?cat=${encodeURIComponent(cat.slug || cat.id)}" class="category-card">
-              <img src="${esc(img)}" alt="${esc(title)}" class="category-card-image" />
+              <img src="${esc(img)}"${respAttrs} alt="${esc(title)}" class="category-card-image" width="1024" height="896" decoding="async" ${loadAttrs} />
               <div class="category-card-overlay"></div>
               <div class="category-card-content">
                 <h3 class="category-card-title">${esc(title)}</h3>
@@ -976,12 +983,18 @@
             </a>`;
           }).join('');
           updateCategoryArrows();
-          if (typeof window.syncWebsiteContentFromSupabase === 'function') {
-            window.syncWebsiteContentFromSupabase();
+          if (window.ZahraApp && typeof window.ZahraApp.enhanceCardImages === 'function') {
+            window.ZahraApp.enhanceCardImages(track);
+          }
+          if (typeof window.applyCachedWebsiteContent === 'function') {
+            window.applyCachedWebsiteContent();
           }
         }
 
         document.addEventListener('zahra:categories-updated', renderDynamicCategoryCards);
+        if (window.__ZAHRA_CATEGORIES_HYDRATED) {
+          renderDynamicCategoryCards();
+        }
         document.querySelectorAll('.lang-toggle-btn').forEach(function (btn) {
           btn.addEventListener('click', function () {
             setTimeout(renderDynamicCategoryCards, 30);
