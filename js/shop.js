@@ -133,8 +133,8 @@
       return;
     }
 
-    grid.innerHTML = items.map(function (p) {
-      return window.ZahraApp.createProductCardHTML(p, lang);
+    grid.innerHTML = items.map(function (p, idx) {
+      return window.ZahraApp.createProductCardHTML(p, lang, idx);
     }).join('');
 
     window.ZahraApp.attachQuickOrderListeners();

@@ -30,6 +30,10 @@
       this.setupFloatingWhatsApp();
       this.setupCustomOrderModal();
       this.bindLangSwitchers();
+      this.enhanceCardImages(document);
+      document.addEventListener('zahra:categories-updated', function () {
+        if (window.ZahraApp) window.ZahraApp.enhanceCardImages(document);
+      });
     },
 
     applyLanguage: function (lang) {
@@ -1020,8 +1024,313 @@
       toast._toastTimer = setTimeout(function () { toast.classList.remove('active'); }, 2800);
     },
 
+    // ── Responsive Image Attributes & Progressive High-Quality Downscaling ────
+    isSameOriginImageUrl: function (url) {
+      if (!url || typeof url !== 'string' || typeof window === 'undefined' || !window.location) return false;
+      if (window.location.protocol === 'file:') return false;
+      try {
+        return new URL(url, window.location.href).origin === window.location.origin;
+      } catch (e) {
+        return false;
+      }
+    },
+
+    isSupabaseStorageUrl: function (url) {
+      return typeof url === 'string' && url.indexOf('https://qzyszxyzgxruhjwexrnn.supabase.co/storage/v1/object/public/') === 0;
+    },
+
+    buildResponsiveImageAttrs: function (url, responsiveMap, sizesAttr) {
+      var safeUrl = escapeHtml(url || '');
+      var entry = responsiveMap && url ? responsiveMap[url] : null;
+      var srcsetAttr = '';
+      if (entry && entry.w) {
+        var candidates = [];
+        [
+          { key: 'w400', w: 400 },
+          { key: 'w800', w: 800 },
+          { key: 'w960', w: 960 },
+          { key: 'w1200', w: 1200 }
+        ].forEach(function (spec) {
+          if (entry[spec.key] && Number(entry.w) > spec.w) {
+            candidates.push(escapeHtml(entry[spec.key]) + ' ' + spec.w + 'w');
+          }
+        });
+        if (candidates.length > 0) {
+          candidates.push(safeUrl + ' ' + Number(entry.w) + 'w');
+          srcsetAttr = ' srcset="' + candidates.join(', ') + '"';
+        }
+      }
+      var sizes = sizesAttr ? ' sizes="' + escapeHtml(sizesAttr) + '"' : '';
+      return srcsetAttr + sizes;
+    },
+
+    _downscaleCache: {},
+    _downscaleQueue: [],
+    _downscaleActive: 0,
+
+    _processDownscaleQueue: function () {
+      var self = this;
+      while (self._downscaleActive < 2 && self._downscaleQueue.length > 0) {
+        var task = self._downscaleQueue.shift();
+        if (!task || !task.img || !task.img.isConnected) continue;
+        self._downscaleActive++;
+        self._runSteppedDownscale(task.img, task.origSrc, task.targetW, function () {
+          self._downscaleActive = Math.max(0, self._downscaleActive - 1);
+          self._processDownscaleQueue();
+        });
+      }
+    },
+
+    _applyEnhancedBlobUrl: function (img, origSrc, cacheKey, blobUrl) {
+      if (!img || !img.isConnected) return;
+      var currentOrig = img.dataset.originalSrc || img.currentSrc || img.getAttribute('src') || '';
+      if (currentOrig !== origSrc && img.getAttribute('src') !== origSrc) return;
+      img.dataset.originalSrc = origSrc;
+      img.dataset.enhancedFor = cacheKey;
+      if (!img.dataset.blobFallbackBound) {
+        img.dataset.blobFallbackBound = '1';
+        img.addEventListener('error', function () {
+          if (img.dataset.originalSrc && img.getAttribute('src') !== img.dataset.originalSrc) {
+            img.src = img.dataset.originalSrc;
+          }
+        });
+      }
+      img.removeAttribute('srcset');
+      img.src = blobUrl;
+    },
+
+    _steppedCanvasFromSource: function (source, natW, natH, targetW, cb) {
+      try {
+        if (!natW || !natH || natW <= targetW * 1.2) {
+          cb(null);
+          return;
+        }
+        var aspect = natH / natW;
+        var dw = targetW;
+        var dh = Math.max(1, Math.round(dw * aspect));
+
+        // Exact footprint area-averaging avoids Lanczos ringing/white-dot speckles on leather texture
+        var srcCanvas = document.createElement('canvas');
+        srcCanvas.width = natW;
+        srcCanvas.height = natH;
+        var sctx = srcCanvas.getContext('2d');
+        if (!sctx) { cb(null); return; }
+        sctx.drawImage(source, 0, 0, natW, natH);
+        var src = sctx.getImageData(0, 0, natW, natH).data;
+
+        var dstCanvas = document.createElement('canvas');
+        dstCanvas.width = dw;
+        dstCanvas.height = dh;
+        var dctx = dstCanvas.getContext('2d');
+        if (!dctx) { cb(null); return; }
+        var out = dctx.createImageData(dw, dh);
+        var dst = out.data;
+
+        var scaleX = natW / dw;
+        var scaleY = natH / dh;
+        for (var dy = 0; dy < dh; dy++) {
+          var sy0 = dy * scaleY;
+          var sy1 = (dy + 1) * scaleY;
+          var iy0 = Math.floor(sy0);
+          var iy1 = Math.min(natH - 1, Math.floor(sy1));
+          for (var dx = 0; dx < dw; dx++) {
+            var sx0 = dx * scaleX;
+            var sx1 = (dx + 1) * scaleX;
+            var ix0 = Math.floor(sx0);
+            var ix1 = Math.min(natW - 1, Math.floor(sx1));
+            var r = 0, g = 0, b = 0, a = 0, wSum = 0;
+            for (var sy = iy0; sy <= iy1; sy++) {
+              var wy = (sy + 1 < sy1 ? sy + 1 : sy1) - (sy > sy0 ? sy : sy0);
+              if (wy <= 0) continue;
+              var rowOff = sy * natW;
+              for (var sx = ix0; sx <= ix1; sx++) {
+                var wx = (sx + 1 < sx1 ? sx + 1 : sx1) - (sx > sx0 ? sx : sx0);
+                if (wx <= 0) continue;
+                var wt = wx * wy;
+                var idx = (rowOff + sx) * 4;
+                r += src[idx] * wt;
+                g += src[idx + 1] * wt;
+                b += src[idx + 2] * wt;
+                a += src[idx + 3] * wt;
+                wSum += wt;
+              }
+            }
+            var oidx = (dy * dw + dx) * 4;
+            dst[oidx] = r / wSum;
+            dst[oidx + 1] = g / wSum;
+            dst[oidx + 2] = b / wSum;
+            dst[oidx + 3] = a / wSum;
+          }
+        }
+        dctx.putImageData(out, 0, 0);
+        dstCanvas.toBlob(function (blob) {
+          cb(blob || null);
+        }, 'image/png');
+      } catch (e) {
+        cb(null);
+      }
+    },
+
+    _runSteppedDownscale: function (img, origSrc, targetW, done) {
+      var self = this;
+      var cacheKey = origSrc + '|' + targetW;
+      if (self._downscaleCache[cacheKey]) {
+        self._applyEnhancedBlobUrl(img, origSrc, cacheKey, self._downscaleCache[cacheKey]);
+        done();
+        return;
+      }
+
+      var onBlobReady = function (blob) {
+        if (blob) {
+          var blobUrl = URL.createObjectURL(blob);
+          self._downscaleCache[cacheKey] = blobUrl;
+          self._applyEnhancedBlobUrl(img, origSrc, cacheKey, blobUrl);
+        }
+        done();
+      };
+
+      if (self.isSameOriginImageUrl(origSrc)) {
+        self._steppedCanvasFromSource(img, img.naturalWidth, img.naturalHeight, targetW, onBlobReady);
+        return;
+      }
+
+      if (self.isSupabaseStorageUrl(origSrc) && typeof fetch === 'function') {
+        fetch(origSrc, { mode: 'cors', credentials: 'omit' })
+          .then(function (res) {
+            if (!res.ok) throw new Error('HTTP ' + res.status);
+            return res.blob();
+          })
+          .then(function (srcBlob) {
+            var tempUrl = URL.createObjectURL(srcBlob);
+            var offscreen = new Image();
+            offscreen.onload = function () {
+              self._steppedCanvasFromSource(offscreen, offscreen.naturalWidth, offscreen.naturalHeight, targetW, function (outBlob) {
+                URL.revokeObjectURL(tempUrl);
+                onBlobReady(outBlob);
+              });
+            };
+            offscreen.onerror = function () {
+              URL.revokeObjectURL(tempUrl);
+              done();
+            };
+            offscreen.src = tempUrl;
+          })
+          .catch(function () {
+            done();
+          });
+        return;
+      }
+
+      done();
+    },
+
+    _cardObserver: null,
+
+    enhanceCardImages: function (rootEl) {
+      var self = this;
+      if (typeof document === 'undefined' || !document.createElement) return;
+      var root = rootEl && rootEl.querySelectorAll ? rootEl : document;
+      var imgs = root.querySelectorAll('.product-image-wrap img, .category-card-image, .product-main-image img');
+      if (!imgs.length) return;
+
+      var scheduleEnhance = function (img) {
+        if (!img || !img.isConnected) return;
+        var origSrc = img.dataset.originalSrc || img.currentSrc || img.getAttribute('src') || '';
+        if (!origSrc || origSrc.indexOf('blob:') === 0 || origSrc.indexOf('data:') === 0) return;
+        if (!img.complete || !img.naturalWidth) return;
+
+        var curDpr = window.devicePixelRatio || 1;
+        if (!self._baseDpr) self._baseDpr = curDpr;
+        var pinchScale = (window.visualViewport && Number(window.visualViewport.scale)) || 1;
+        var isZoomedIn = pinchScale > 1.05 || curDpr > self._baseDpr * 1.05;
+        if (isZoomedIn) {
+          if (img.dataset.originalSrc && img.getAttribute('src') !== img.dataset.originalSrc) {
+            delete img.dataset.enhancedFor;
+            delete img.dataset.queuedFor;
+            img.src = img.dataset.originalSrc;
+          }
+          return;
+        }
+
+        var rect = img.getBoundingClientRect();
+        if (!rect || rect.width < 20) return;
+        var dpr = Math.min(Math.max(curDpr, 1), 3);
+        var natOrigW = Number(img.dataset.origNaturalW || 0) || img.naturalWidth;
+        if (!img.dataset.originalSrc) img.dataset.origNaturalW = String(img.naturalWidth);
+        var targetScale = Math.min(Math.max(dpr * 1.5, 2.25), 3);
+        var targetW = Math.min(
+          natOrigW,
+          1400,
+          Math.max(Math.ceil(rect.width * targetScale), 640)
+        );
+        if (natOrigW <= targetW * 1.2) {
+          if (img.dataset.originalSrc && img.getAttribute('src') !== img.dataset.originalSrc) {
+            delete img.dataset.enhancedFor;
+            delete img.dataset.queuedFor;
+            img.src = img.dataset.originalSrc;
+          }
+          return;
+        }
+
+        var cacheKey = origSrc + '|' + targetW;
+        if (img.dataset.enhancedFor === cacheKey) return;
+        if (self._downscaleCache[cacheKey]) {
+          self._applyEnhancedBlobUrl(img, origSrc, cacheKey, self._downscaleCache[cacheKey]);
+          return;
+        }
+        if (img.dataset.queuedFor === cacheKey) return;
+        img.dataset.queuedFor = cacheKey;
+        self._downscaleQueue.push({ img: img, origSrc: origSrc, targetW: targetW });
+        self._processDownscaleQueue();
+      };
+
+      if (!self._resizeEnhanceBound && typeof window !== 'undefined') {
+        self._resizeEnhanceBound = true;
+        var resizeTimer = null;
+        var onViewportOrZoom = function () {
+          clearTimeout(resizeTimer);
+          resizeTimer = setTimeout(function () {
+            self.enhanceCardImages(document);
+          }, 90);
+        };
+        window.addEventListener('resize', onViewportOrZoom);
+        if (window.visualViewport && typeof window.visualViewport.addEventListener === 'function') {
+          window.visualViewport.addEventListener('resize', onViewportOrZoom);
+        }
+      }
+
+      if (!self._cardObserver && typeof IntersectionObserver === 'function') {
+        self._cardObserver = new IntersectionObserver(function (entries) {
+          entries.forEach(function (entry) {
+            if (entry.isIntersecting) {
+              var imgEl = entry.target;
+              if (imgEl.complete && imgEl.naturalWidth > 0) {
+                scheduleEnhance(imgEl);
+              }
+            }
+          });
+        }, { rootMargin: '250px' });
+      }
+
+      imgs.forEach(function (img) {
+        if (self._cardObserver && !img.dataset.observedForEnhance) {
+          img.dataset.observedForEnhance = '1';
+          self._cardObserver.observe(img);
+        }
+        if (img.complete && img.naturalWidth > 0) {
+          scheduleEnhance(img);
+        } else if (!img.dataset.enhanceBound) {
+          img.dataset.enhanceBound = '1';
+          img.addEventListener('load', function () {
+            scheduleEnhance(img);
+          });
+        }
+      });
+    },
+
     // ── Product Card HTML ───────────────────────────────────────────────────
-    createProductCardHTML: function (p, lang) {
+    createProductCardHTML: function (p, lang, index) {
+      var self = this;
       var isAr = lang === 'ar';
       var name = isAr ? p.name_ar : p.name_en;
       var cur = isAr ? SITE_CONFIG.currency_ar : SITE_CONFIG.currency_en;
@@ -1030,6 +1339,27 @@
       var showDiscountBadge = hasOldPrice && (p.show_discount_badge !== false && p.showDiscountBadge !== false);
       var discountPct = hasOldPrice ? Math.round((1 - Number(p.price) / Number(oldPriceVal)) * 100) : 0;
       var isOutOfStock = p.is_out_of_stock === true || p.isOutOfStock === true;
+      var isPriority = typeof index === 'number' && index < 4;
+      var imgLoadingAttr = isPriority ? 'loading="eager" fetchpriority="high"' : 'loading="lazy"';
+      var rawCovers = Array.isArray(p.cover_photos) ? p.cover_photos : (Array.isArray(p.coverPhotos) ? p.coverPhotos : []);
+      var coverList = [p.image].concat(rawCovers).filter(function (u, idx, arr) {
+        return u && arr.indexOf(u) === idx;
+      });
+      var respMap = p.responsive_images || p.responsiveImages;
+      var sizesAttr = '(max-width: 380px) 92vw, (max-width: 640px) 46vw, (max-width: 1024px) 32vw, 280px';
+      var mediaHtml = '';
+      if (coverList.length > 1) {
+        mediaHtml = '<div class="product-cover-track" data-cover-count="' + coverList.length + '">' +
+          coverList.map(function (coverUrl, slideIdx) {
+            var slideLoad = (slideIdx === 0 && isPriority) ? 'loading="eager" fetchpriority="high"' : 'loading="lazy"';
+            var slideResp = self.buildResponsiveImageAttrs(coverUrl, respMap, sizesAttr);
+            return '<div class="product-cover-slide"><img src="' + escapeHtml(coverUrl) + '"' + slideResp + ' alt="' + escapeHtml(name) + '" width="1024" height="1024" decoding="async" ' + slideLoad + ' /></div>';
+          }).join('') +
+        '</div>';
+      } else {
+        var respAttrs = self.buildResponsiveImageAttrs(p.image, respMap, sizesAttr);
+        mediaHtml = '<img src="' + escapeHtml(p.image) + '"' + respAttrs + ' alt="' + escapeHtml(name) + '" width="1024" height="1024" decoding="async" ' + imgLoadingAttr + ' />';
+      }
 
       var priceHtml = (hasOldPrice ? '<span class="old-price-crossed"><span class="old-price-num">' + oldPriceVal + '</span> ' + cur + '</span>' : '') +
         '<span class="product-price-current">' + p.price + ' <span class="currency">' + cur + '</span></span>';
@@ -1041,20 +1371,49 @@
         badgeFloatHtml += '<span class="product-badge-float out-of-stock-badge">' + (isAr ? 'غير متوفر حالياً' : 'Out of Stock') + '</span>';
       }
 
-      return '<article class="product-card" data-category="' + p.category + '" data-customizable="' + p.isCustomizable + '" data-price="' + p.price + '">' +
-        '<a href="product.html?id=' + p.id + '" class="product-image-wrap" aria-label="' + name + '">' +
+      return '<article class="product-card" data-category="' + escapeHtml(p.category) + '" data-customizable="' + p.isCustomizable + '" data-price="' + p.price + '">' +
+        '<a href="product.html?id=' + escapeHtml(p.id) + '" class="product-image-wrap" aria-label="' + escapeHtml(name) + '">' +
         badgeFloatHtml +
-        '<img src="' + p.image + '" alt="' + name + '" loading="lazy" />' +
+        mediaHtml +
         '</a>' +
         '<div class="product-info">' +
-        '<span class="product-category-tag">' + p.category + '</span>' +
-        '<h3 class="product-title"><a href="product.html?id=' + p.id + '">' + name + '</a></h3>' +
+        '<span class="product-category-tag">' + escapeHtml(p.category) + '</span>' +
+        '<h3 class="product-title"><a href="product.html?id=' + escapeHtml(p.id) + '">' + escapeHtml(name) + '</a></h3>' +
         '<div class="product-card-footer"><div class="product-price">' + priceHtml + '</div></div>' +
         '</div></article>';
     },
 
+    initCoverSlideshows: function () {
+      if (typeof document === 'undefined') return;
+      var tracks = document.querySelectorAll('.product-cover-track[data-cover-count]');
+      tracks.forEach(function (track) {
+        if (track.dataset.slideshowBound) return;
+        var count = parseInt(track.getAttribute('data-cover-count'), 10) || 0;
+        if (count < 2) return;
+        track.dataset.slideshowBound = '1';
+        var current = 0;
+        var paused = false;
+        var card = track.closest('.product-card');
+        if (card) {
+          card.addEventListener('mouseenter', function () { paused = true; });
+          card.addEventListener('mouseleave', function () { paused = false; });
+        }
+        var timer = setInterval(function () {
+          if (!track.isConnected) {
+            clearInterval(timer);
+            return;
+          }
+          if (paused || (typeof document.hidden === 'boolean' && document.hidden)) return;
+          current = (current + 1) % count;
+          track.style.transform = 'translateX(-' + (current * 100) + '%)';
+        }, 3000);
+      });
+    },
+
     attachQuickOrderListeners: function () {
       var self = this;
+      this.enhanceCardImages(document);
+      this.initCoverSlideshows();
       document.querySelectorAll('.js-add-to-cart-btn').forEach(function (btn) {
         if (btn.dataset.cartListenerAttached) return;
         btn.dataset.cartListenerAttached = '1';

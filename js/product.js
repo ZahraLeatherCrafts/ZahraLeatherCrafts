@@ -140,15 +140,50 @@
     const coverBelongsToColor = !!(currentProduct.image && colorForImage[currentProduct.image]);
     const groupedImages = (currentProduct.image && !coverBelongsToColor ? [currentProduct.image] : []).concat(orderedVariantImages, rawImages);
     const allImages = groupedImages.filter((img, i, arr) => img && arr.indexOf(img) === i);
-    mainImg.src = allImages[0] || currentProduct.image;
+    const mainSrc = allImages[0] || currentProduct.image;
+    const respMap = currentProduct.responsive_images || currentProduct.responsiveImages || {};
+    const applyDetailMainAttrs = function (srcUrl) {
+      delete mainImg.dataset.originalSrc;
+      delete mainImg.dataset.enhancedFor;
+      delete mainImg.dataset.queuedFor;
+      delete mainImg.dataset.origNaturalW;
+      const entry = respMap && srcUrl ? respMap[srcUrl] : null;
+      if (entry && entry.w && (entry.w800 || entry.w1200)) {
+        const candidates = [];
+        if (entry.w800 && Number(entry.w) > 800) candidates.push(`${entry.w800} 800w`);
+        if (entry.w1200 && Number(entry.w) > 1200) candidates.push(`${entry.w1200} 1200w`);
+        if (candidates.length) {
+          candidates.push(`${srcUrl} ${Number(entry.w)}w`);
+          mainImg.srcset = candidates.join(', ');
+          mainImg.sizes = '(max-width: 900px) 94vw, 560px';
+        } else {
+          mainImg.removeAttribute('srcset');
+          mainImg.removeAttribute('sizes');
+        }
+      } else {
+        mainImg.removeAttribute('srcset');
+        mainImg.removeAttribute('sizes');
+      }
+      mainImg.src = srcUrl;
+      if (window.ZahraApp && typeof window.ZahraApp.enhanceCardImages === 'function') {
+        const wrap = mainImg.closest('.product-main-image');
+        if (wrap) window.ZahraApp.enhanceCardImages(wrap);
+      }
+    };
+    mainImg.decoding = 'async';
+    mainImg.fetchPriority = 'high';
+    applyDetailMainAttrs(mainSrc);
     mainImg.alt = currentProduct.name_en;
 
     const galleryImages = allImages;
 
     thumbsRow.innerHTML = galleryImages.map(function (imgSrc, idx) {
+      const thumbAttrs = (window.ZahraApp && typeof window.ZahraApp.buildResponsiveImageAttrs === 'function')
+        ? window.ZahraApp.buildResponsiveImageAttrs(imgSrc, respMap, '80px')
+        : '';
       return `
         <div class="thumb-item ${idx === 0 ? 'active' : ''}" data-src="${imgSrc}" data-color="${colorForImage[imgSrc] || ''}">
-          <img src="${imgSrc}" alt="Thumbnail ${idx + 1}" />
+          <img src="${imgSrc}"${thumbAttrs} alt="Thumbnail ${idx + 1}" width="80" height="80" decoding="async" loading="lazy" />
         </div>
       `;
     }).join('');
@@ -165,7 +200,7 @@
         const newSrc = thumb.getAttribute('data-src');
         mainImg.style.opacity = '0.4';
         setTimeout(function () {
-          mainImg.src = newSrc;
+          applyDetailMainAttrs(newSrc);
           mainImg.style.opacity = '1';
         }, 150);
       });
@@ -190,7 +225,7 @@
           button.classList.add('active');
           thumbsRow.querySelectorAll('.thumb-item').forEach(t => t.classList.toggle('active', t.dataset.src === firstPhoto));
           mainImg.style.opacity = '0.35';
-          setTimeout(function () { mainImg.src = firstPhoto; mainImg.style.opacity = '1'; }, 180);
+          setTimeout(function () { applyDetailMainAttrs(firstPhoto); mainImg.style.opacity = '1'; }, 180);
         });
       });
     }
@@ -440,8 +475,8 @@
       cachedRelatedProductIds = related.map(function (p) { return p.id; });
     }
 
-    grid.innerHTML = related.map(function (p) {
-      return window.ZahraApp.createProductCardHTML(p, lang);
+    grid.innerHTML = related.map(function (p, idx) {
+      return window.ZahraApp.createProductCardHTML(p, lang, idx);
     }).join('');
 
     window.ZahraApp.attachQuickOrderListeners();
