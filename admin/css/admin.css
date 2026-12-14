@@ -1287,6 +1287,50 @@ body.admin-app {
   background: var(--primary-light);
 }
 
+.badge-secondary-cover {
+  position: absolute;
+  top: 4px;
+  left: 4px;
+  background: rgba(26, 18, 11, 0.86);
+  color: #fff;
+  font-size: 10px;
+  font-weight: 700;
+  padding: 2px 7px;
+  border-radius: 999px;
+}
+
+.btn-toggle-cover {
+  width: 100%;
+  margin-top: 5px;
+  background: #fff;
+  border: 1px dashed var(--border-light);
+  color: var(--text-muted);
+  font-size: 10.5px;
+  font-weight: 600;
+  padding: 4px 6px;
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+.btn-toggle-cover:hover,
+.btn-toggle-cover.active {
+  border-style: solid;
+  border-color: var(--primary);
+  color: var(--primary);
+  background: var(--primary-light);
+}
+
+.cover-slideshow-banner {
+  grid-column: 1 / -1;
+  background: #fdf6ec;
+  border: 1px solid #ead4b2;
+  color: #6b3f16;
+  border-radius: 8px;
+  padding: 8px 12px;
+  font-size: 12px;
+  line-height: 1.4;
+}
+
 .main-label-text {
   font-size: 11px;
   font-weight: 700;
