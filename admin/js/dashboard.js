@@ -928,9 +928,6 @@ function moveColorVariant(index, direction) {
   colorVariantEntries.splice(target, 0, moved);
   colorVariantNames = colorVariantEntries.map(entry => entry.name);
   currentPhotos = buildColorGroupedPhotoOrder();
-  currentProductResponsiveImages = (product.responsive_images && typeof product.responsive_images === 'object')
-    ? { ...product.responsive_images }
-    : {};
   renderColorVariantsList();
   renderPhotosGrid();
 }
@@ -955,9 +952,6 @@ function removeColorVariant(index) {
   colorVariantNames = colorVariantEntries.map(entry => entry.name);
   delete colorVariantMains[removed?.name];
   currentPhotos = buildColorGroupedPhotoOrder();
-  currentProductResponsiveImages = (product.responsive_images && typeof product.responsive_images === 'object')
-    ? { ...product.responsive_images }
-    : {};
   renderColorVariantsList();
   renderPhotosGrid();
 }
@@ -978,9 +972,6 @@ function setPhotoColor(index, color) {
   }
   else delete photoColorAssignments[url];
   currentPhotos = buildColorGroupedPhotoOrder();
-  currentProductResponsiveImages = (product.responsive_images && typeof product.responsive_images === 'object')
-    ? { ...product.responsive_images }
-    : {};
   renderPhotosGrid();
 }
 
@@ -994,9 +985,6 @@ function setColorMain(index) {
     currentPhotos.unshift(url);
   }
   currentPhotos = buildColorGroupedPhotoOrder();
-  currentProductResponsiveImages = (product.responsive_images && typeof product.responsive_images === 'object')
-    ? { ...product.responsive_images }
-    : {};
   renderPhotosGrid();
 }
 
@@ -1262,9 +1250,6 @@ function movePhoto(index, direction) {
   const moved = currentPhotos.splice(index, 1)[0];
   currentPhotos.splice(target, 0, moved);
   currentPhotos = buildColorGroupedPhotoOrder();
-  currentProductResponsiveImages = (product.responsive_images && typeof product.responsive_images === 'object')
-    ? { ...product.responsive_images }
-    : {};
   renderPhotosGrid();
 }
 
