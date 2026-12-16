@@ -1243,13 +1243,19 @@ function toggleCoverPhoto(index) {
 function movePhoto(index, direction) {
   const target = index + direction;
   if (target < 0 || target >= currentPhotos.length) return;
-  if ((photoColorAssignments[currentPhotos[index]] || '') !== (photoColorAssignments[currentPhotos[target]] || '')) return;
-  const color = photoColorAssignments[currentPhotos[index]];
-  const main = color && (colorVariantMains[color] || currentPhotos.find(photo => photoColorAssignments[photo] === color));
-  if (index === 0 || target === 0 || currentPhotos[index] === main || currentPhotos[target] === main) return;
-  const moved = currentPhotos.splice(index, 1)[0];
+
+  // Keep the exact order selected by the admin. The first image is the main
+  // product image, so moving a photo into position 0 also changes the cover.
+  const [moved] = currentPhotos.splice(index, 1);
   currentPhotos.splice(target, 0, moved);
-  currentPhotos = buildColorGroupedPhotoOrder();
+
+  // A rotating cover list always starts with the current main image.
+  if (currentCoverPhotos.length > 1) {
+    currentCoverPhotos = [currentPhotos[0]].concat(
+      currentCoverPhotos.filter(url => url !== currentPhotos[0] && currentPhotos.includes(url))
+    );
+  }
+
   renderPhotosGrid();
 }
 
@@ -1287,8 +1293,8 @@ function renderPhotosGrid() {
     const effectiveColorMain = color && (colorVariantMains[color] || currentPhotos.find(photo => photoColorAssignments[photo] === color));
     const isColorMain = !!color && effectiveColorMain === url;
     const isCover = idx === 0;
-    const canMoveUp = !isCover && !isColorMain && idx > 1 && color === (photoColorAssignments[currentPhotos[idx - 1]] || '') && currentPhotos[idx - 1] !== effectiveColorMain;
-    const canMoveDown = !isCover && !isColorMain && idx < currentPhotos.length - 1 && color === (photoColorAssignments[currentPhotos[idx + 1]] || '') && currentPhotos[idx + 1] !== effectiveColorMain;
+    const canMoveUp = idx > 0;
+    const canMoveDown = idx < currentPhotos.length - 1;
 
     return `
       <div class="photo-card ${isMain ? 'is-main' : ''}">
