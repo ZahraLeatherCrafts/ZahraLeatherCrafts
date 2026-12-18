@@ -266,11 +266,11 @@ function applyFiltersAndRender() {
   emptyState.style.display = 'none';
 
   // Render cards
-  container.innerHTML = filtered.map(product => renderProductCard(product)).join('');
+  container.innerHTML = filtered.map((product, idx) => renderProductCard(product, idx)).join('');
 }
 
 // ─── RENDER SINGLE PRODUCT CARD (MOBILE-OPTIMIZED) ──────────────────
-function renderProductCard(p) {
+function renderProductCard(p, index) {
   const imgSrc = resolveImageUrl(p.image);
   const priceDisplay = p.price ? Number(p.price).toLocaleString() : '—';
   const categoryLabel = p.category || 'other';
@@ -316,7 +316,11 @@ function renderProductCard(p) {
 
           <div class="card-meta-line">
             <span class="card-id-pill">${escapeHtml(p.id)}</span>
-            ${p.sort_order !== undefined ? `<span class="card-order">Order: ${p.sort_order}</span>` : ''}
+            <div class="card-order-controls">
+              <button type="button" onclick="moveProductOrder('${escapeHtml(p.id)}', -1)" ${index === 0 ? 'disabled' : ''} title="Move up" aria-label="Move ${escapeHtml(p.name_en)} up">↑</button>
+              <span class="card-order">#${index + 1}</span>
+              <button type="button" onclick="moveProductOrder('${escapeHtml(p.id)}', 1)" ${index === allProducts.length - 1 ? 'disabled' : ''} title="Move down" aria-label="Move ${escapeHtml(p.name_en)} down">↓</button>
+            </div>
           </div>
         </div>
       </div>
@@ -3705,35 +3709,29 @@ function renderCategoriesAdminList() {
   }).join('');
 }
 
-async function moveCategoryOrder(index, direction) {
+async function moveProductOrder(productId, direction) {
+  const index = allProducts.findIndex(p => p.id === productId);
+  if (index === -1) return;
   const target = index + direction;
-  if (target < 0 || target >= allCategories.length) return;
-  const moved = allCategories.splice(index, 1)[0];
-  allCategories.splice(target, 0, moved);
-  allCategories.forEach((cat, idx) => { cat.sort_order = (idx + 1) * 10; });
+  if (target < 0 || target >= allProducts.length) return;
+  const moved = allProducts.splice(index, 1)[0];
+  allProducts.splice(target, 0, moved);
+  allProducts.forEach((p, idx) => { p.sort_order = (idx + 1) * 10; });
 
-  renderCategoriesAdminList();
-  syncCategorySelectors();
+  applyFiltersAndRender();
 
   try {
-    const updates = allCategories.map(cat =>
-      supabaseClient.from('categories').upsert({
-        id: cat.id,
-        slug: cat.slug || cat.id,
-        name_en: cat.name_en,
-        name_ar: cat.name_ar,
-        description_en: cat.description_en || '',
-        description_ar: cat.description_ar || '',
-        image: cat.image || 'assets/images/placeholder-category-bags.jpg',
-        sort_order: cat.sort_order
-      }, { onConflict: 'id' })
+    const updates = allProducts.map(p =>
+      supabaseClient.from('products').update({
+        sort_order: p.sort_order
+      }).eq('id', p.id)
     );
     const results = await Promise.all(updates);
     const failed = results.find(r => r.error);
     if (failed && failed.error) throw failed.error;
-    showToast('Category order updated.', 'success');
+    showToast('Product order updated.', 'success');
   } catch (err) {
-    showToast('Could not save category order: ' + err.message, 'error');
+    showToast('Could not save product order: ' + err.message, 'error');
   }
 }
 
