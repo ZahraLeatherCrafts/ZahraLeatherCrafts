@@ -2560,3 +2560,32 @@ body.admin-app {
   }
 }
 
+.card-order-controls {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  background: #f3ede5;
+  padding: 2px 6px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-light);
+}
+
+.card-order-controls button {
+  background: none;
+  border: none;
+  cursor: pointer;
+  padding: 2px 4px;
+  font-size: 14px;
+  color: var(--primary);
+  border-radius: 4px;
+}
+
+.card-order-controls button:hover:not(:disabled) {
+  background: var(--primary-light);
+}
+
+.card-order-controls button:disabled {
+  opacity: 0.3;
+  cursor: default;
+}
+
