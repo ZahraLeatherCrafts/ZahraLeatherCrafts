@@ -1341,19 +1341,21 @@
       var isOutOfStock = p.is_out_of_stock === true || p.isOutOfStock === true;
       var isPriority = typeof index === 'number' && index < 4;
       var imgLoadingAttr = isPriority ? 'loading="eager" fetchpriority="high"' : 'loading="lazy"';
-      var rawCovers = Array.isArray(p.cover_photos) ? p.cover_photos : (Array.isArray(p.coverPhotos) ? p.coverPhotos : []);
-      var coverList = [p.image].concat(rawCovers).filter(function (u, idx, arr) {
-        return u && arr.indexOf(u) === idx;
-      });
+        var rawCovers = Array.isArray(p.cover_photos) ? p.cover_photos : (Array.isArray(p.coverPhotos) ? p.coverPhotos : []);
+        var coverList = [p.image].concat(rawCovers).filter(function (u, idx, arr) {
+          return u && arr.indexOf(u) === idx;
+        });
       var respMap = p.responsive_images || p.responsiveImages;
       var sizesAttr = '(max-width: 380px) 92vw, (max-width: 640px) 46vw, (max-width: 1024px) 32vw, 280px';
       var mediaHtml = '';
-      if (coverList.length > 1) {
-        mediaHtml = '<div class="product-cover-track" data-cover-count="' + coverList.length + '">' +
-          coverList.map(function (coverUrl, slideIdx) {
-            var slideLoad = (slideIdx === 0 && isPriority) ? 'loading="eager" fetchpriority="high"' : 'loading="lazy"';
+        if (coverList.length > 1) {
+          mediaHtml = '<div class="product-cover-track" data-cover-count="' + coverList.length + '">' +
+            coverList.map(function (coverUrl, slideIdx) {
+            // Slides begin outside the visible card frame, so native lazy loading can
+            // leave a blank panel during the first rotation. Preload the small cover set.
+            var slideLoad = (slideIdx === 0 && isPriority) ? 'loading="eager" fetchpriority="high"' : 'loading="eager"';
             var slideResp = self.buildResponsiveImageAttrs(coverUrl, respMap, sizesAttr);
-            return '<div class="product-cover-slide"><img src="' + escapeHtml(coverUrl) + '"' + slideResp + ' alt="' + escapeHtml(name) + '" width="1024" height="1024" decoding="async" ' + slideLoad + ' /></div>';
+            return '<div class="product-cover-slide' + (slideIdx === 0 ? ' is-active' : '') + '"><img src="' + escapeHtml(coverUrl) + '"' + slideResp + ' data-fallback-src="' + escapeHtml(p.image) + '" alt="' + escapeHtml(name) + '" width="1024" height="1024" decoding="async" ' + slideLoad + ' /></div>';
           }).join('') +
         '</div>';
       } else {
@@ -1387,9 +1389,22 @@
       if (typeof document === 'undefined') return;
       var tracks = document.querySelectorAll('.product-cover-track[data-cover-count]');
       tracks.forEach(function (track) {
+        track.querySelectorAll('.product-cover-slide img[data-fallback-src]').forEach(function (img) {
+          if (img.dataset.coverFallbackBound) return;
+          img.dataset.coverFallbackBound = '1';
+          img.addEventListener('error', function () {
+            var fallbackSrc = img.dataset.fallbackSrc;
+            if (!fallbackSrc || img.dataset.coverFallbackApplied) return;
+            img.dataset.coverFallbackApplied = '1';
+            img.removeAttribute('srcset');
+            img.removeAttribute('sizes');
+            img.src = fallbackSrc;
+          });
+        });
         if (track.dataset.slideshowBound) return;
         var count = parseInt(track.getAttribute('data-cover-count'), 10) || 0;
         if (count < 2) return;
+        var slides = track.querySelectorAll('.product-cover-slide');
         track.dataset.slideshowBound = '1';
         var current = 0;
         var paused = false;
@@ -1405,7 +1420,9 @@
           }
           if (paused || (typeof document.hidden === 'boolean' && document.hidden)) return;
           current = (current + 1) % count;
-          track.style.transform = 'translateX(-' + (current * 100) + '%)';
+          slides.forEach(function (slide, index) {
+            slide.classList.toggle('is-active', index === current);
+          });
         }, 3000);
       });
     },
