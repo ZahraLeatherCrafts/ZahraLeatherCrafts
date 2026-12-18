@@ -978,33 +978,54 @@ img {
   display: block;
   position: relative;
   aspect-ratio: 1 / 1;
-  background-color: var(--bg-sand);
   overflow: hidden;
   isolation: isolate;
   cursor: pointer;
   text-decoration: none;
 }
 
-.product-image-wrap img {
+.product-image-wrap img,
+.product-cover-slide img,
+.product-main-image img,
+.thumb-item img {
   width: 100%;
   height: 100%;
   display: block;
   object-fit: cover;
+  object-position: center;
+}
+
+.product-image-wrap img,
+.product-cover-slide img {
+  transform: scale(1.10);
+  transition: transform var(--transition-smooth);
+}
+
+.product-card:hover .product-image-wrap img,
+.product-card:hover .product-cover-slide img {
+  transform: scale(1.10);
 }
 
 .product-cover-track {
-  display: flex;
+  position: relative;
   width: 100%;
   height: 100%;
-  direction: ltr;
-  transition: transform 0.55s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .product-cover-slide {
-  flex: 0 0 100%;
+  position: absolute;
+  inset: 0;
   width: 100%;
   height: 100%;
   overflow: hidden;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.55s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.product-cover-slide.is-active {
+  opacity: 1;
+  pointer-events: auto;
 }
 
 .product-badge-float {
@@ -1696,18 +1717,15 @@ img {
   aspect-ratio: 1 / 1;
   border-radius: var(--radius-md);
   overflow: hidden;
-  background-color: var(--bg-sand);
-  border: 1px solid var(--border-subtle);
+  background: transparent;
+  border: 0;
   margin-bottom: 12px;
   box-shadow: var(--shadow-sm);
 }
 
 .product-main-image img {
-  width: 100%;
-  height: 100%;
-  display: block;
-  object-fit: cover;
-  transition: opacity var(--transition-fast);
+  transform: scale(1.05);
+  transition: opacity var(--transition-fast), transform var(--transition-smooth);
 }
 
 .product-thumbs-row {
@@ -1726,13 +1744,6 @@ img {
   cursor: pointer;
   flex-shrink: 0;
   transition: all var(--transition-fast);
-}
-
-.thumb-item img {
-  width: 100%;
-  height: 100%;
-  display: block;
-  object-fit: cover;
 }
 
 .thumb-item.active,
@@ -3153,7 +3164,8 @@ img {
     transform: none;
   }
 
-  .product-card:hover .product-image-wrap img {
+  .product-card:hover .product-image-wrap img,
+  .product-card:hover .product-cover-slide img {
     transform: none;
   }
 
@@ -4143,4 +4155,29 @@ img {
     padding: 20px;
   }
 }
+-card {
+    position: static;
+    order: -1;
+  }
 
+  .checkout-form-card,
+  .checkout-summary-card {
+    padding: 20px;
+  }
+}
+padding: 20px;
+  }
+}
+adding: 20px;
+  }
+}
+ .checkout-summary-card {
+    padding: 20px;
+  }
+}
+padding: 20px;
+  }
+}
+adding: 20px;
+  }
+}
